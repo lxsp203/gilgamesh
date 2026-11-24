@@ -127,31 +127,48 @@ float plotSegment(vec2 p, vec2 a, vec2 b, float radius) {
 
 // ---------------------------------------------------------------- 门体
 //
-// 发光金环门（v12）：外圈一道白热环 + 中心向外衰减的暖光，没有暗槽、没有黑洞。
-// 环的扰动只用很低频的一层噪声，环宽跟 fwidth(q) 走 —— 保证缩小后不闪、不出颗粒。
+// 贴图化的液态金：
+//   * 颜色来自自己生成的 liquid_gold.png（可平铺），两张不同缩放/流向的采样叠起来；
+//   * 法线来自 liquid_gold_n.png，湿高光才有"沿着起伏走"的形状；
+//   * 外圈的白热环和中心暖光是手写的，保证"门"的形体还在。
+//
+// 贴图是自己用 tools/make_liquid_texture.py 生成的（频域噪声做可平铺），无版权问题。
 
-const vec3 LIQ_DEEP  = vec3(0.060, 0.016, 0.001);
-const vec3 LIQ_AMBER = vec3(0.380, 0.120, 0.006);
-const vec3 LIQ_GOLD  = vec3(1.000, 0.560, 0.080);
-const vec3 LIQ_HOT   = vec3(1.000, 0.940, 0.720);
+const vec3 LIQ_GOLD = vec3(1.000, 0.560, 0.080);
+const vec3 LIQ_HOT  = vec3(1.000, 0.940, 0.720);
+
+uniform sampler2D LiquidSampler;
+uniform sampler2D LiquidNormal;
 
 vec3 gateBody(vec2 p, float q, float angle, float t, float seed) {
-    // 只留一层很慢的角向扰动：环是"略不圆"，不是"毛边"
-    float wobble = (fbm(vec2(angle * 0.8 + seed * 6.0, q * 0.35 - t * 0.05)) - 0.5) * 0.10;
+    vec2 uv1 = p * 0.62 + vec2(t * 0.012, -t * 0.007) + seed * 1.7;
+    vec2 uv2 = p * 0.38 - vec2(t * 0.008, -t * 0.005) + seed * 3.1;
+
+    vec3 c1 = texture(LiquidSampler, uv1).rgb;
+    vec3 c2 = texture(LiquidSampler, uv2).rgb;
+    vec3 liquid = c1 * 0.62 + c2 * 0.38;
+
+    // 两张法线叠起来当表面朝向
+    vec3 n1 = texture(LiquidNormal, uv1).rgb * 2.0 - 1.0;
+    vec3 n2 = texture(LiquidNormal, uv2).rgb * 2.0 - 1.0;
+    vec3 n = normalize(vec3((n1.xy + n2.xy) * 1.15, 1.0));
+
+    vec3 V = normalize(-vViewPos + vec3(1.0e-5));
+    vec3 L = normalize(vec3(-0.45, 0.65, 0.62));
+    float nh = clamp(dot(n, normalize(L + V)), 0.0, 1.0);
+    float fres = pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0);
+
+    vec3 color = liquid;
+    color += LIQ_HOT * pow(nh, 70.0) * 2.20;     // 湿高光
+    color += LIQ_GOLD * pow(nh, 12.0) * 0.42;    // 金色柔光
+    color += LIQ_GOLD * fres * 0.50;             // 边缘反射
+
+    // 门形：外圈白热环 + 中心暖光
     float px = max(fwidth(q), 1.0e-4);
+    float rim = exp(-pow((q - 0.885) / max(0.085, px * 3.5), 2.0));
+    color += LIQ_HOT * pow(rim, 1.7) * 1.55;
+    color += LIQ_GOLD * exp(-q * q * 3.2) * 0.32;
 
-    float wRim = max(0.10, px * 4.0);
-    float rim  = exp(-pow((q - 0.86 + wobble) / wRim, 2.0));
-    float glow = exp(-q * q * 4.5);          // 中心向外的暖光
-    float core = exp(-q * q * 16.0);         // 中心一小块更亮
-
-    vec3 color = LIQ_DEEP;
-    color += LIQ_AMBER * glow * 0.85;
-    color += LIQ_GOLD * (glow * 0.55 + rim * 1.35);
-    color += LIQ_HOT * (pow(rim, 1.8) * 1.60 + core * 0.55);
-
-    // 外缘柔边：让门"化"进背景，而不是一刀切
-    color += LIQ_GOLD * exp(-max(q - 0.92, 0.0) * 10.0) * 0.45;
     return color;
 }
 

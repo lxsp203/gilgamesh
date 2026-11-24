@@ -58,6 +58,10 @@ public final class GateRenderer {
     }
 
     private static ShaderInstance shader;
+    /** 液态金的颜色/法线贴图（自己生成，见 tools/make_liquid_texture.py）。 */
+    private static net.minecraft.client.renderer.texture.AbstractTexture liquidColor;
+    private static net.minecraft.client.renderer.texture.AbstractTexture liquidNormal;
+    private static boolean liquidLoaded;
     private static ShaderInstance composite;
     private static ClientLevel world;
     /** 鏁翠綋浜害锛?50 鎵囬棬鏄姞娉曟贩鍚堬紝鍙犲湪涓€璧峰緢瀹规槗杩囨洕锛屾墍浠ュ帇浣庡崟鎵囩殑璐＄尞銆?*/
@@ -136,6 +140,25 @@ public final class GateRenderer {
         dev.gilgamesh.util.Debug.log("gate debug: treasury={} transient={} deferred={} quads={} inFrustum={} cam=({},{},{})",
                 TREASURY.size(), GATES.size(), deferred, quads, inFrustum,
                 (float) camera.x, (float) camera.y, (float) camera.z);
+    }
+
+    /** 懒加载两张液态金贴图，并塞进着色器的采样器。 */
+    private static void bindLiquidTextures() {
+        if (!liquidLoaded) {
+            liquidLoaded = true;
+            try {
+                net.minecraft.client.renderer.texture.TextureManager manager =
+                        Minecraft.getInstance().getTextureManager();
+                liquidColor = manager.getTexture(new net.minecraft.resources.ResourceLocation(
+                        dev.gilgamesh.GilgameshVfx.ID, "textures/effect/liquid_gold.png"));
+                liquidNormal = manager.getTexture(new net.minecraft.resources.ResourceLocation(
+                        dev.gilgamesh.GilgameshVfx.ID, "textures/effect/liquid_gold_n.png"));
+            } catch (Throwable failure) {
+                LOGGER.warn("液态金贴图加载失败，门会退回程序化材质", failure);
+            }
+        }
+        if (liquidColor != null) shader.setSampler("LiquidSampler", liquidColor);
+        if (liquidNormal != null) shader.setSampler("LiquidNormal", liquidNormal);
     }
 
     public static void setShader(ShaderInstance value) {
@@ -402,6 +425,7 @@ public final class GateRenderer {
             shader.safeGetUniform("Ambient").set(ambient());
 
             RenderSystem.setShader(() -> shader);
+            bindLiquidTextures();
             if (noDepth) {
                 RenderSystem.disableDepthTest();
             } else {

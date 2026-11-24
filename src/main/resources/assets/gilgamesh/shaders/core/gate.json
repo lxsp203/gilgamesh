@@ -13,36 +13,61 @@
     "UV0",
     "Color"
   ],
-  "samplers": [],
+  "samplers": [
+    {
+      "name": "LiquidSampler"
+    },
+    {
+      "name": "LiquidNormal"
+    }
+  ],
   "uniforms": [
     {
       "name": "ViewProjection",
       "type": "matrix4x4",
       "count": 16,
       "values": [
-        1, 0, 0, 0,
-        0, 1, 0, 0,
-        0, 0, 1, 0,
-        0, 0, 0, 1
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
       ]
     },
     {
       "name": "Time",
       "type": "float",
       "count": 1,
-      "values": [0]
+      "values": [
+        0
+      ]
     },
     {
       "name": "Intensity",
       "type": "float",
       "count": 1,
-      "values": [1]
+      "values": [
+        1
+      ]
     },
     {
       "name": "Ambient",
       "type": "float",
       "count": 1,
-      "values": [1]
+      "values": [
+        1
+      ]
     }
   ]
 }
