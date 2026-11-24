@@ -1,0 +1,23 @@
+# ---- Gradle / 构建产物 ----
+build/
+.gradle/
+*.class
+compile2.log
+final-build.log
+
+# ---- Minecraft 运行目录（世界、日志、截图、下载的资源）----
+run/
+
+# ---- IDE ----
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# ---- Python ----
+__pycache__/
+*.pyc
+
+# ---- 网易版打包产物 ----
+netease-vfx/dist/

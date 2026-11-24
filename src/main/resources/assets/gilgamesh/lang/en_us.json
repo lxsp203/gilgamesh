@@ -1,0 +1,16 @@
+{
+  "item.gilgamesh.golden_treasury": "Golden Treasury",
+  "itemGroup.gilgamesh": "Gilgamesh",
+  "tooltip.gilgamesh.golden_treasury.weapons": "Stored weapons: %s",
+  "gui.gilgamesh.treasury": "Gate of Babylon",
+  "key.gilgamesh.fire": "Fire Mode",
+  "key.gilgamesh.treasury": "Open Treasury",
+  "message.gilgamesh.fire_on": "Treasury open: hold right-click to volley, tap to surround",
+  "message.gilgamesh.fire_off": "Treasury closed",
+  "message.gilgamesh.empty": "The treasury is empty: press V and store some weapons first",
+  "key.gilgamesh.chain": "Chains of Heaven",
+  "message.gilgamesh.bound": "Chains of Heaven: target bound",
+  "item.gilgamesh.enkidu": "Chains of Heaven",
+  "message.gilgamesh.need_enkidu": "No Chains of Heaven in the treasury",
+  "message.gilgamesh.already_bound": "That target is already bound"
+}

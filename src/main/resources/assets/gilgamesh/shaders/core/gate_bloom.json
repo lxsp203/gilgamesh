@@ -1,0 +1,21 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "1",
+    "dstrgb": "0",
+    "srcalpha": "1",
+    "dstalpha": "0"
+  },
+  "vertex": "gilgamesh:gate_composite",
+  "fragment": "gilgamesh:gate_bloom",
+  "attributes": [
+    "Position",
+    "UV0"
+  ],
+  "samplers": [
+    {
+      "name": "InputSampler"
+    }
+  ],
+  "uniforms": []
+}

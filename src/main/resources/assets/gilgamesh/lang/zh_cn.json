@@ -1,0 +1,16 @@
+{
+  "item.gilgamesh.golden_treasury": "王之财宝",
+  "itemGroup.gilgamesh": "吉尔伽美什",
+  "tooltip.gilgamesh.golden_treasury.weapons": "已收藏武器：%s",
+  "gui.gilgamesh.treasury": "王之财宝",
+  "key.gilgamesh.fire": "发射模式",
+  "key.gilgamesh.treasury": "打开宝库",
+  "message.gilgamesh.fire_on": "宝库开启：右键长按齐射，轻点半球围杀",
+  "message.gilgamesh.fire_off": "宝库合拢",
+  "message.gilgamesh.empty": "宝库里还没有武器：先按 V 打开宝库放几把进去",
+  "key.gilgamesh.chain": "天之锁",
+  "message.gilgamesh.bound": "天之锁：目标已被束缚",
+  "item.gilgamesh.enkidu": "天之锁",
+  "message.gilgamesh.need_enkidu": "宝库里没有天之锁：先把它放进王之财宝",
+  "message.gilgamesh.already_bound": "这个目标已经被天之锁束缚了"
+}

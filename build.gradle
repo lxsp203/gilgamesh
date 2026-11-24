@@ -1,0 +1,54 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '6.0.54'
+}
+
+version = '0.1.0-forge-1.20.1'
+group = 'dev.gilgamesh'
+base { archivesName = 'gilgamesh-vfx' }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+
+    runs {
+        client {
+            workingDirectory project.file('run')
+            property 'forge.logging.console.level', 'info'
+            // Curios 是生产 jar，refmap 里是 SRG 名；dev 环境要让 Mixin 用 srg 再映射一次。
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+            // 直接进存档：开发时自动截图核对画面，不用每次手点「单人游戏」
+            args '--quickPlaySingleplayer', 'New World'
+            mods {
+                gilgamesh {
+                    source sourceSets.main
+                }
+            }
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+    // 本地 mod jar 走 flatDir，ForgeGradle 才能对它们做 deobf。
+    flatDir { dirs 'libs' }
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.20'
+    // Curios 5.14.1 for 1.20.1, kept in libs/ so the build works offline.
+    implementation fg.deobf('curios:curios-forge:5.14.1+1.20.1')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    // 1.20.1 的 ResourceLocation(String, String) 带 removal 标记，这里按参考工程的做法关掉这条提示。
+    options.compilerArgs += ['-Xmaxerrs', '500', '-Xlint:-removal']
+}
+
+jar {
+    manifest { attributes 'Specification-Title': 'gilgamesh-vfx' }
+    finalizedBy 'reobfJar'
+}
