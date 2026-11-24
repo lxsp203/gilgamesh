@@ -195,9 +195,10 @@ vec3 gateBody(vec2 p, float q, float angle, float t, float seed) {
     color += hot * (1.60 * spec + 0.12 * wet);
     color += gold * fres * 0.45;
 
-    // 唇边内侧的接触阴影
+    // 唇边内侧不再压一道暗槽：那是"刻出来的金属"的读法，
+    // 液态金在这一圈应该是被拉起来的亮边（见下方 wallBand 的亮线）。
     float groove = exp(-pow((q - 0.80) / 0.07, 2.0));
-    color *= 1.0 - 0.45 * groove;
+    color *= 1.0 - 0.16 * groove;
 
     // 内圈压低
     color *= mix(0.55, 1.0, smoothstep(0.05, 0.62, q));
@@ -217,10 +218,10 @@ vec3 gateBody(vec2 p, float q, float angle, float t, float seed) {
         color += amber * band * (1.0 - k) * 0.45;
     }
 
-    // ---- 管壁：唇边往里压暗一圈，再补一道内唇亮线，门才有"厚度"而不是一张纸
+    // ---- 管壁：只留一道内唇亮线（液体被拉起来的亮边），不再压暗
     float wallBand = smoothstep(0.70, 0.78, q) * (1.0 - smoothstep(0.88, 0.94, q));
-    color *= 1.0 - 0.55 * wallBand;
-    color += gold * exp(-pow((q - 0.735) / 0.022, 2.0)) * 0.85;
+    color += gold * wallBand * 0.12;
+    color += gold * exp(-pow((q - 0.735) / 0.022, 2.0)) * 1.15;
 
     // 唇边
     float lipNoise = fbm(vec2(angle * 2.2 + t * 0.25, seed * 5.0));
