@@ -85,7 +85,6 @@ public final class ClientEvents {
 
     // ---------------------------------------------------------------- 自动截图（开发用）
 
-    /** 门阵稳定显示后自动截「后视 + 前视」两张，方便核对画面。 */
     /** 门阵稳定显示后自动截图（开发用，默认关闭）。 */
     private static final boolean AUTO_CAPTURE = false;
     private static int visibleTicks;

@@ -15,14 +15,23 @@
   "samplers": [
     {
       "name": "DiffuseSampler"
+    },
+    {
+      "name": "Bloom0"
+    },
+    {
+      "name": "Bloom1"
+    },
+    {
+      "name": "Bloom2"
     }
   ],
   "uniforms": [
     {
-      "name": "Glow",
+      "name": "BloomStrength",
       "type": "float",
       "count": 1,
-      "values": [1]
+      "values": [0]
     }
   ]
 }

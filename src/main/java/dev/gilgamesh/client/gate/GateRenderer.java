@@ -64,19 +64,23 @@ public final class GateRenderer {
     /** 鏁翠綋浜害锛?50 鎵囬棬鏄姞娉曟贩鍚堬紝鍙犲湪涓€璧峰緢瀹规槗杩囨洕锛屾墍浠ュ帇浣庡崟鎵囩殑璐＄尞銆?*/
     private static float intensity = 1.0F;
     /** 璋冭瘯锛氳烦杩囩灞?+ 鍚堟垚锛岀洿鎺ョ敾杩涗富鐢婚潰銆傞粯璁ゅ叧闂?鈥斺€?璧扮灞?鍚堟垚鎵嶆湁鏆楄涓?gamma銆?*/
-    private static boolean direct = false;
+    private static boolean direct = true;
     /** 璋冭瘯锛氶棬蹇界暐娣卞害锛岀┛澧欏彲瑙併€傜敤鏉ユ帓闄ゅ湴褰㈤伄鎸°€?*/
     private static boolean noDepth = false;
     /** 璋冭瘯锛氫笉鐢ㄨ嚜瀹氫箟鐫€鑹插櫒锛屾敼鐢ㄥ師鐗?position_color 鐢荤函鑹叉柟鍧楋紝鐢ㄦ潵浜屽垎銆屽嚑浣曘€嶅拰銆岀潃鑹插櫒銆嶃€?*/
     private static boolean solid = false;
     /** 娉涘厜寮€鍏炽€傞粯璁ゅ叧闂?鈥斺€?鍏堟妸"闂ㄦ湰韬兘涓嶈兘鏄剧ず"纭涓嬫潵锛屽啀閫愮骇鎵撳紑銆?*/
-    private static boolean bloomEnabled = false;
+    /** 泛光强度：三级模糊叠加后的权重，0 等于关掉。 */
+    private static final float BLOOM_STRENGTH = 0.22F;
+    /** 泛光开关。默认开 —— 液态金的"发光厚度"主要靠它。 */
+    private static boolean bloomEnabled = true;
     /** 鎬诲紑鍏筹細鏁存闂ㄧ殑娓叉煋閮戒笉璺戯紝鐢ㄦ潵纭榛戝睆鏄笉鏄垜浠殑 pass 閫犳垚鐨勩€?*/
     private static boolean disabled = false;
     /** 璋冭瘯锛氬湪 NDC 閲岄摵涓€涓叏灞忔柟鍧楋紝涓嶇粡杩囦换浣曠煩闃碉紝楠岃瘉銆宒raw call 鍒板簳鏈夋病鏈夎惤鍒颁富鐢婚潰銆嶃€?*/
     private static boolean hud = false;
     private static long lastDebug;
     private static long lastDiag;
+    private static long lastBlackShot;
     private static long lastTrace;
 
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("gilgamesh");
@@ -203,9 +207,15 @@ public final class GateRenderer {
         Matrix4f view = new Matrix4f(event.getPoseStack().last().pose());
         Matrix4f viewProjection = new Matrix4f(event.getProjectionMatrix()).mul(view);
 
-        // 闂ㄦ寕鍦ㄨ韩鍚庯紝绗竴浜虹О鏈潵灏卞湪鑳屽悗 鈫?鍙敾榻愬皠鐢ㄧ殑涓存椂闂紝涓嶇敾閭ｉ潰澧欍€?
-        boolean firstPerson = minecraft.options.getCameraType().isFirstPerson();
-        float treasuryAlpha = firstPerson ? 0.0F : TreasuryGates.alpha(event.getPartialTick());
+        // 门墙挂在玩家身后 2.5~5.5 格，而第三人称后视的相机正好在身后 4 格 ——
+        // 镜头直接落在门墙内部，几十扇门贴着镜头，画出来就是"世界一片黑、HUD 还在"。
+        // 第一人称看不到背后，后视相机又在墙里，这两种机位都不画这面墙；
+        // 只有前视（F5 两次）和观察者视角才会看到它。
+        net.minecraft.client.CameraType cameraType = minecraft.options.getCameraType();
+        boolean firstPerson = cameraType.isFirstPerson();
+        boolean cameraInsideWall = cameraType == net.minecraft.client.CameraType.THIRD_PERSON_BACK;
+        float treasuryAlpha = (firstPerson || cameraInsideWall)
+                ? 0.0F : TreasuryGates.alpha(event.getPartialTick());
 
         // 娌℃湁浠讳綍鍙鐨勯棬鏃讹紝杩炵灞忓拰鍚堟垚閮戒笉璇ョ 鈥斺€?涓€娆″叏灞忓悎鎴愯冻浠ユ妸鐢婚潰鍒烽粦銆?
         boolean anythingToDraw = !GATES.isEmpty() || (treasuryAlpha > 0.002F && !TREASURY.isEmpty());
@@ -244,10 +254,17 @@ public final class GateRenderer {
         afterGate = tracing ? readCenter() : null;
 
         // 娉涘厜閾惧彧澶勭悊闂ㄥ眰锛涘け璐ユ椂鍚堟垚浼氶€€鍥炴棤娉涘厜璺緞锛岄棬鏈韩涓嶄細娑堝け銆?
-        // 泛光现在在合成着色器里用螺旋采样完成，不再需要多目标 FBO。
-        minecraft.getMainRenderTarget().bindWrite(true);
+        // 三级泛光：门层是 RGBA16F，>1 的部分才能"淌"出来
+        GateBloom.ensure(minecraft);
+        boolean bloom = bloomEnabled && GateBloom.build(GateFramebuffer.target());
 
-        GateComposite.draw(composite, GateFramebuffer.target(), bloomEnabled);
+        // 泛光 pass 会把渲染目标切走，合成之前必须回到主画面
+        minecraft.getMainRenderTarget().bindWrite(true);
+        GateComposite.draw(composite, GateFramebuffer.target(),
+                bloom ? GateBloom.target(0) : null,
+                bloom ? GateBloom.target(1) : null,
+                bloom ? GateBloom.target(2) : null,
+                bloom ? BLOOM_STRENGTH : 0.0F);
         debug(event, camera, viewProjection, true, TREASURY.size() + GATES.size(), now);
         trace(targetId, boundAfterBegin, layerCenter, afterGate, tracing ? readCenter() : null);
         diag(true, bloomEnabled, treasuryAlpha);
@@ -289,25 +306,53 @@ public final class GateRenderer {
      */
     private static void diag(boolean deferred, boolean bloom, float treasuryAlpha) {
         long now = EffectClock.millis();
-        if (now - lastDiag < 2000L) return;
+        if (now - lastDiag < 500L) return;
         lastDiag = now;
 
+        Minecraft minecraft = Minecraft.getInstance();
         int fbo = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING);
         int[] viewport = new int[4];
         org.lwjgl.opengl.GL11.glGetIntegerv(org.lwjgl.opengl.GL11.GL_VIEWPORT, viewport);
         int error = org.lwjgl.opengl.GL11.glGetError();
         org.lwjgl.opengl.GL11.glGetError();
 
-        // 鍙栧睆骞曚腑蹇冧竴涓儚绱狅細濡傛灉杩欎竴甯х粨鏉熷悗瀹冩槸榛戠殑锛岃鏄庢槸鎴戜滑鐨?pass 鎶婄敾闈㈠埛榛戠殑銆?
-        java.nio.ByteBuffer pixel = org.lwjgl.BufferUtils.createByteBuffer(4);
-        org.lwjgl.opengl.GL11.glReadPixels(viewport[2] / 2, viewport[3] / 2, 1, 1,
-                org.lwjgl.opengl.GL11.GL_RGBA, org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE, pixel);
-        int r = pixel.get(0) & 0xFF;
-        int g = pixel.get(1) & 0xFF;
-        int b = pixel.get(2) & 0xFF;
+        // 当前绑定缓冲的中心
+        int[] bound = readPixel(viewport);
 
-        LOGGER.info("diag: deferred={} bloom={} treasuryAlpha={} fbo={} viewport={}x{} err={} center=({},{},{})",
-                deferred, bloom, treasuryAlpha, fbo, viewport[2], viewport[3], error, r, g, b);
+        // 显式读主画面：和「当前绑定」对照，能分清是世界没画进去，还是画到了别的 FBO
+        com.mojang.blaze3d.pipeline.RenderTarget main = minecraft.getMainRenderTarget();
+        main.bindRead();
+        int[] mainCenter = readPixel(new int[]{0, 0, main.width, main.height});
+        main.unbindRead();
+
+        String screen = minecraft.screen == null ? "-" : minecraft.screen.getClass().getSimpleName();
+        boolean black = mainCenter != null
+                && mainCenter[0] + mainCenter[1] + mainCenter[2] <= 8;
+        if (black) {
+            LOGGER.warn("BLACK main fbo: bound={} viewport={}x{} screen={} paused={} level={} pos={} dim={}",
+                    fbo, viewport[2], viewport[3], screen, minecraft.isPaused(),
+                    minecraft.level != null,
+                    minecraft.player == null ? "?" : minecraft.player.blockPosition().toShortString(),
+                    minecraft.level == null ? "?" : minecraft.level.dimension().location());
+            if (now - lastBlackShot > 5000L) {
+                lastBlackShot = now;
+                net.minecraft.client.Screenshot.grab(minecraft.gameDirectory, "black_frame.png",
+                        minecraft.getMainRenderTarget(), message -> {
+                        });
+            }
+        }
+
+        LOGGER.info("diag: deferred={} bloom={} treasuryAlpha={} fbo={} viewport={}x{} err={} bound={} main={} screen={} paused={}",
+                deferred, bloom, treasuryAlpha, fbo, viewport[2], viewport[3], error,
+                fmt(bound), fmt(mainCenter), screen, minecraft.isPaused());
+    }
+
+    private static int[] readPixel(int[] rect) {
+        if (rect[2] <= 0 || rect[3] <= 0) return null;
+        java.nio.ByteBuffer pixel = org.lwjgl.BufferUtils.createByteBuffer(4);
+        org.lwjgl.opengl.GL11.glReadPixels(Math.max(0, rect[0] + rect[2] / 2), Math.max(0, rect[1] + rect[3] / 2),
+                1, 1, org.lwjgl.opengl.GL11.GL_RGBA, org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE, pixel);
+        return new int[]{pixel.get(0) & 0xFF, pixel.get(1) & 0xFF, pixel.get(2) & 0xFF};
     }
 
     private static boolean bloomReported;
@@ -366,14 +411,19 @@ public final class GateRenderer {
             RenderSystem.depthMask(false);
             RenderSystem.disableCull();
             RenderSystem.enableBlend();
-            // 鐫€鑹插櫒杈撳嚭宸查涔?alpha锛岃繖閲岀敤绾姞娉曟贩鍚堬紝閬垮厤浜屾涔?alpha 鎶婁寒搴﹀帇鏆椼€?
-            // 门之间不累加：α 混合会让 150 扇门叠成纯白，取最亮的那扇即可
-            RenderSystem.blendEquation(GL14.GL_MAX);
-            RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE);
+            // 直绘模式下门是画进 8 位主画面的：用预乘 alpha 混合，
+            // 门才能实心挡住天空（GL_MAX 只能提亮，白天会被天空完全盖掉）。
+            RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
+            RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA,
+                    GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
 
             BufferBuilder buffer = RenderBuffers.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
             // alpha 混合必须从远到近画，否则叠放顺序会错
-            List<Gate> transientSorted = new ArrayList<>(GATES);
+            // 第三人称后视：相机就在门墙深度里，任何一扇门贴着镜头都会糊住整个画面，
+            // 所以这个机位连临时门（齐射/围杀）也一起不画。
+            boolean cameraInsideWall = Minecraft.getInstance().options.getCameraType()
+                    == net.minecraft.client.CameraType.THIRD_PERSON_BACK;
+            List<Gate> transientSorted = new ArrayList<>(cameraInsideWall ? List.of() : GATES);
             transientSorted.sort((a, b) -> Double.compare(b.center.distanceToSqr(camera), a.center.distanceToSqr(camera)));
             for (Gate gate : transientSorted) {
                 append(buffer, gate, camera, billboard, now);
@@ -508,10 +558,12 @@ public final class GateRenderer {
      */
     private static void emitGate(BufferBuilder buffer, Vec3 center, Vec3 rightAxis, Vec3 upAxis,
                                  float radius, Gate gate, float age, float alpha) {
-        // 相机贴得太近就淡出：alpha 混合下，镜头撞进门墙会满屏实心金盘
+        // 相机插进门墙时（第三人称相机正好停在门墙的深度里），贴脸的门会把整个屏幕糊住，
+        // 看起来就是"世界黑了、HUD 还在"。这里让镜头附近的门直接淡到 0：
+        // 2 格以内全透明，4.5 格以外全亮 —— 镜头永远待在墙外面。
         double distance = center.length();
         if (distance > 0.001D) {
-            alpha *= (float) Math.min(1.0D, Math.max(0.0D, (distance - 0.7D) / 1.1D));
+            alpha *= (float) Math.min(1.0D, Math.max(0.0D, (distance - 2.0D) / 2.5D));
             if (alpha <= 0.002F) return;
         }
 

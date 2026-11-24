@@ -1,10 +1,10 @@
 {
   "blend": {
-    "func": "max",
+    "func": "add",
     "srcrgb": "1",
-    "dstrgb": "1",
+    "dstrgb": "1-srcalpha",
     "srcalpha": "1",
-    "dstalpha": "1"
+    "dstalpha": "1-srcalpha"
   },
   "vertex": "gilgamesh:gate",
   "fragment": "gilgamesh:gate",

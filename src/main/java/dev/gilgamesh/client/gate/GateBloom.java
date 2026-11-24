@@ -1,7 +1,6 @@
 package dev.gilgamesh.client.gate;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.gilgamesh.client.render.FullscreenQuad;
 import dev.gilgamesh.client.render.GlState;
@@ -14,8 +13,8 @@ import net.minecraft.client.renderer.ShaderInstance;
  * <p>三级降采样（1/2、1/4、1/8），每一级在写目标的同时做一次 9 抽头模糊，
  * 所以三个 pass 就能得到一条很宽的辉光，不需要乒乓缓冲。
  *
- * <p>它只处理「门的离屏图」，因此泛光只会从门溢到周围的空气里，不会把整个世界一起提亮。
- * 目标尺寸跟随窗口，窗口变化时整体重建。
+ * <p>目标全部是 RGBA16F：亮部超过 1 的部分必须留下来，泛光才会"往外淌"，
+ * 8 位目标会把它们截成 1，辉光就只剩一圈灰边。
  */
 public final class GateBloom {
     private static final int LEVELS = 3;
@@ -55,7 +54,7 @@ public final class GateBloom {
             for (int i = 0; i < LEVELS; i++) {
                 int tw = Math.max(1, w >> (i + 1));
                 int th = Math.max(1, h >> (i + 1));
-                TextureTarget target = new TextureTarget(tw, th, false, Minecraft.ON_OSX);
+                HdrTarget target = new HdrTarget(tw, th, false);
                 target.setClearColor(0.0F, 0.0F, 0.0F, 0.0F);
                 TARGETS[i] = target;
             }
