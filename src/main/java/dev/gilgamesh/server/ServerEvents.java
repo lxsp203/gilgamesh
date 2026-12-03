@@ -1,6 +1,6 @@
 package dev.gilgamesh.server;
 
-import dev.gilgamesh.GilgameshVfx;
+import dev.gilgamesh.GilgameshMod;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.TickEvent;
@@ -8,7 +8,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
-@Mod.EventBusSubscriber(modid = GilgameshVfx.ID)
+@Mod.EventBusSubscriber(modid = GilgameshMod.ID)
 public final class ServerEvents {
     private ServerEvents() {
     }

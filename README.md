@@ -186,7 +186,7 @@ python tools/check_glsl.py        # 六组程序全部编译 + 链接
 
 ```
 dev.gilgamesh
-├── GilgameshVfx        入口：注册物品、创造栏、实体、菜单、网络
+├── GilgameshMod        入口：注册物品、创造栏、实体、菜单、网络
 ├── core/               纯逻辑：GateLayout（门阵排布）、WeaponDamage（伤害换算）
 ├── item/               饰品、NBT 存储、TreasuryApi（找装备的饰品）
 ├── entity/             投射物实体 + 注册

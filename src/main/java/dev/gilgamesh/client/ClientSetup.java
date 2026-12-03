@@ -1,7 +1,7 @@
 package dev.gilgamesh.client;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import dev.gilgamesh.GilgameshVfx;
+import dev.gilgamesh.GilgameshMod;
 import dev.gilgamesh.client.entity.ThrownWeaponRenderer;
 import dev.gilgamesh.client.gate.GateBloom;
 import dev.gilgamesh.client.gate.GateRenderer;
@@ -29,9 +29,9 @@ import java.io.IOException;
  *
  * <p>资源重载会重新触发着色器注册，所以先把旧引用置空，避免用到已关闭的实例。
  */
-@Mod.EventBusSubscriber(modid = GilgameshVfx.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
+@Mod.EventBusSubscriber(modid = GilgameshMod.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class ClientSetup {
-    private static final Logger LOGGER = LoggerFactory.getLogger(GilgameshVfx.ID);
+    private static final Logger LOGGER = LoggerFactory.getLogger(GilgameshMod.ID);
 
     private ClientSetup() {
     }
@@ -45,7 +45,7 @@ public final class ClientSetup {
         try {
             event.registerShader(
                     new PipelineShader(event.getResourceProvider(),
-                            new ResourceLocation(GilgameshVfx.ID, "portal"),
+                            new ResourceLocation(GilgameshMod.ID, "portal"),
                             DefaultVertexFormat.POSITION_TEX_COLOR),
                     GateRenderer::setShader);
         } catch (IOException | RuntimeException failure) {
@@ -55,7 +55,7 @@ public final class ClientSetup {
         try {
             event.registerShader(
                     new PipelineShader(event.getResourceProvider(),
-                            new ResourceLocation(GilgameshVfx.ID, "gate_composite"),
+                            new ResourceLocation(GilgameshMod.ID, "gate_composite"),
                             DefaultVertexFormat.POSITION_TEX_COLOR),
                     GateRenderer::setComposite);
         } catch (IOException | RuntimeException failure) {
@@ -66,7 +66,7 @@ public final class ClientSetup {
         try {
             event.registerShader(
                     new PipelineShader(event.getResourceProvider(),
-                            new ResourceLocation(GilgameshVfx.ID, "gate_bloom"),
+                            new ResourceLocation(GilgameshMod.ID, "gate_bloom"),
                             DefaultVertexFormat.POSITION_TEX_COLOR),
                     GateBloom::setShader);
         } catch (IOException | RuntimeException failure) {
@@ -76,7 +76,7 @@ public final class ClientSetup {
         try {
             event.registerShader(
                     new PipelineShader(event.getResourceProvider(),
-                            new ResourceLocation(GilgameshVfx.ID, "tube"),
+                            new ResourceLocation(GilgameshMod.ID, "tube"),
                             DefaultVertexFormat.POSITION_TEX_COLOR),
                     dev.gilgamesh.client.render.TrailClient::setShader);
         } catch (IOException | RuntimeException failure) {
@@ -86,7 +86,7 @@ public final class ClientSetup {
         try {
             event.registerShader(
                     new PipelineShader(event.getResourceProvider(),
-                            new ResourceLocation(GilgameshVfx.ID, "chain"),
+                            new ResourceLocation(GilgameshMod.ID, "chain"),
                             DefaultVertexFormat.POSITION_TEX_COLOR),
                     dev.gilgamesh.client.render.ChainClient::setShader);
         } catch (IOException | RuntimeException failure) {
@@ -96,7 +96,7 @@ public final class ClientSetup {
         try {
             event.registerShader(
                     new PipelineShader(event.getResourceProvider(),
-                            new ResourceLocation(GilgameshVfx.ID, "vortex"),
+                            new ResourceLocation(GilgameshMod.ID, "vortex"),
                             DefaultVertexFormat.POSITION_TEX_COLOR),
                     dev.gilgamesh.client.render.ChainClient::setVortexShader);
         } catch (IOException | RuntimeException failure) {
@@ -106,7 +106,7 @@ public final class ClientSetup {
         try {
             event.registerShader(
                     new PipelineShader(event.getResourceProvider(),
-                            new ResourceLocation(GilgameshVfx.ID, "takeout_glow"),
+                            new ResourceLocation(GilgameshMod.ID, "takeout_glow"),
                             DefaultVertexFormat.POSITION_TEX_COLOR),
                     dev.gilgamesh.client.render.TakeOutGlow::setShader);
         } catch (IOException | RuntimeException failure) {

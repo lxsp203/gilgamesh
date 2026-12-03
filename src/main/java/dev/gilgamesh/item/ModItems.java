@@ -1,6 +1,6 @@
 package dev.gilgamesh.item;
 
-import dev.gilgamesh.GilgameshVfx;
+import dev.gilgamesh.GilgameshMod;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -14,10 +14,10 @@ import net.minecraftforge.registries.RegistryObject;
 
 public final class ModItems {
     public static final DeferredRegister<Item> ITEMS =
-            DeferredRegister.create(ForgeRegistries.ITEMS, GilgameshVfx.ID);
+            DeferredRegister.create(ForgeRegistries.ITEMS, GilgameshMod.ID);
 
     public static final DeferredRegister<CreativeModeTab> TABS =
-            DeferredRegister.create(Registries.CREATIVE_MODE_TAB, GilgameshVfx.ID);
+            DeferredRegister.create(Registries.CREATIVE_MODE_TAB, GilgameshMod.ID);
 
     public static final RegistryObject<Item> GOLDEN_TREASURY = ITEMS.register("golden_treasury",
             () -> new GoldenTreasuryItem(new Item.Properties().stacksTo(1).rarity(Rarity.EPIC)));

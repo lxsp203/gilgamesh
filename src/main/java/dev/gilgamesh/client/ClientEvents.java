@@ -1,6 +1,6 @@
 package dev.gilgamesh.client;
 
-import dev.gilgamesh.GilgameshVfx;
+import dev.gilgamesh.GilgameshMod;
 import dev.gilgamesh.client.fire.FireModeClient;
 import dev.gilgamesh.client.gate.GateRenderer;
 import dev.gilgamesh.client.gate.TreasuryGates;
@@ -29,7 +29,7 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>F：切换发射模式；G：打开宝库；模式内右键区分长按与轻点。
  */
-@Mod.EventBusSubscriber(modid = GilgameshVfx.ID, value = Dist.CLIENT)
+@Mod.EventBusSubscriber(modid = GilgameshMod.ID, value = Dist.CLIENT)
 public final class ClientEvents {
     private ClientEvents() {
     }

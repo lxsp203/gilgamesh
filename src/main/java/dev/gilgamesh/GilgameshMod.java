@@ -8,11 +8,11 @@ import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
-@Mod(GilgameshVfx.ID)
-public final class GilgameshVfx {
+@Mod(GilgameshMod.ID)
+public final class GilgameshMod {
     public static final String ID = "gilgamesh";
 
-    public GilgameshVfx() {
+    public GilgameshMod() {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         ModItems.ITEMS.register(bus);
         ModItems.TABS.register(bus);

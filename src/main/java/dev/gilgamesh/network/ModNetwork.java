@@ -1,6 +1,6 @@
 package dev.gilgamesh.network;
 
-import dev.gilgamesh.GilgameshVfx;
+import dev.gilgamesh.GilgameshMod;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkRegistry;
@@ -13,7 +13,7 @@ public final class ModNetwork {
     private static final String VERSION = "1";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(GilgameshVfx.ID, "main"),
+            new ResourceLocation(GilgameshMod.ID, "main"),
             () -> VERSION, VERSION::equals, VERSION::equals);
 
     private ModNetwork() {
