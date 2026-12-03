@@ -18,13 +18,13 @@ Forge 1.20.1 / Java 17。当前阶段：**王之财宝之门的 GLSL 渲染管�
 
 ## 效果
 
-| 门阵 | 开合过程 |
-|---|---|
-| ![](preview/gate_preview.png) | ![](preview/gate_filmstrip.png) |
+![](preview/gate-hero.png)
 
-| 参考帧 vs 游戏内 | 空间弯曲 |
+| 门墙 · 150 扇三层锥形 | 齐射 · 每 tick 随机 10 扇 |
 |---|---|
-| ![](preview/ref_vs_ingame.png) | ![](preview/gate_warp_test.png) |
+| ![](preview/gate-wall.png) | ![](preview/gate-volley.png) |
+
+![](preview/enkidu.png)
 
 ## 现在能做什么
 
