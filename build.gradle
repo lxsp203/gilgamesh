@@ -32,14 +32,16 @@ minecraft {
 
 repositories {
     mavenCentral()
-    // 本地 mod jar 走 flatDir，ForgeGradle 才能对它们做 deobf。
+    // Curios 官方 Maven
+    maven { url = 'https://maven.theillusivec4.top/' }
+    // 离线兜底：libs/ 已被 .gitignore 排除，仓库里不含任何第三方 jar
     flatDir { dirs 'libs' }
 }
 
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.4.20'
-    // Curios 5.14.1 for 1.20.1, kept in libs/ so the build works offline.
-    implementation fg.deobf('curios:curios-forge:5.14.1+1.20.1')
+    // Curios 5.14.1 for 1.20.1，从官方 Maven 拉取；离线时可把同名 jar 放进 libs/
+    implementation fg.deobf('top.theillusivec4.curios:curios-forge:5.14.1+1.20.1')
 }
 
 tasks.withType(JavaCompile).configureEach {

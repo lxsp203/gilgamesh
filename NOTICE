@@ -1,0 +1,35 @@
+# 第三方素材与名称声明 / Third-Party Notice
+
+本仓库的**代码**（Java、GLSL、Python、构建脚本）按根目录 `LICENSE` 的 MIT 协议开源。
+仓库内的贴图除 `liquid_gold*.png` 等由 `tools/` 脚本程序化生成外，均为脚本产物，随代码一并开源。
+
+## 名称与角色
+
+项目名「Gilgamesh VFX」、物品名「王之财宝 / Gate of Babylon」「天之锁 / Enkidu」等，
+出自《Fate》系列，角色与设定版权归 **Type-Moon / Aniplex / 奈须蘑菇** 所有。
+
+本仓库是**非商业同人作品**，与 Type-Moon 没有任何隶属或授权关系，不主张对这些名称的权利。
+如果你要商用，请自行改名并替换相关文案。
+
+## 第三方依赖
+
+| 依赖 | 说明 | 许可 |
+|---|---|---|
+| Minecraft Forge 1.20.1 | 模组加载器 | LGPL-2.1 |
+| Curios API 5.14.1+ | 饰品槽 API（编译期从 Maven 拉取，**不随仓库分发**） | LGPL-3.0 |
+
+`libs/` 下若出现第三方 jar，仅用于本地离线编译，已在 `.gitignore` 中排除，不会进入仓库。
+
+## 未包含的内容
+
+- 网易版（基岩版附加包）实现：不公开，`netease-vfx/` 已被排除；
+- 宣传片视频文件：不随仓库分发。
+
+---
+
+## English summary
+
+Source code is MIT-licensed. The project is a non-commercial fan work based on the Fate
+series; character names and settings belong to Type-Moon / Aniplex. Not affiliated with or
+endorsed by Type-Moon. Third-party dependencies (Minecraft Forge, Curios API) are fetched
+from their official Maven repositories and are not redistributed here.

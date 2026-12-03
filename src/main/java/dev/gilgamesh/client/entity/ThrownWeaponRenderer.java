@@ -75,7 +75,7 @@ public class ThrownWeaponRenderer extends EntityRenderer<ThrownWeaponEntity> {
      * 也就是 {@code roll * align}。之前写成 {@code align * roll}，
      * 等于先绕模型轴转、再对齐，结果武器是侧着的 —— 看起来就像“没朝前”。
      */
-    private static Matrix4f alignAxis(Vec3 axis, Vec3 forward, Vec3 toCamera) {
+    public static Matrix4f alignAxis(Vec3 axis, Vec3 forward, Vec3 toCamera) {
         Vec3 ey = forward.normalize();
         Vec3 modelAxis = axis.normalize();
 

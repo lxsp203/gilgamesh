@@ -2,6 +2,30 @@
 
 Forge 1.20.1 / Java 17。当前阶段：**王之财宝之门的 GLSL 渲染管线**。
 
+> **许可**：代码 MIT（见 `LICENSE`）；项目名与角色名出自《Fate》，版权归 Type-Moon，
+> 本项目为非商业同人作品（见 `NOTICE`）。
+
+## 构建
+
+需要 **JDK 17**。首次构建会下载 Forge、Minecraft 与 Curios 依赖，之后可离线。
+
+```bash
+./gradlew build        # 产物：build/libs/gilgamesh-vfx-0.1.0-forge-1.20.1.jar
+./gradlew runClient    # 开发环境直接启动客户端
+```
+
+运行时需要 **Curios 5.14.1+**（编译期从官方 Maven 拉取，仓库不分发第三方 jar）。
+
+## 效果
+
+| 门阵 | 开合过程 |
+|---|---|
+| ![](preview/gate_preview.png) | ![](preview/gate_filmstrip.png) |
+
+| 参考帧 vs 游戏内 | 空间弯曲 |
+|---|---|
+| ![](preview/ref_vs_ingame.png) | ![](preview/gate_warp_test.png) |
+
 ## 现在能做什么
 
 游戏内输入：
@@ -185,3 +209,14 @@ dev.gilgamesh
 1. 门里射出宝具：同一条管线里加一层「弹道层」，与门层共用泛光。
 2. Ea 的空间断层：用等值线的梯度做屏幕空间 UV 位移，单独一个后处理 pass。
 3. 真·动态光：门附近放短寿命 `LightBlock`（按距离和数量限额），让地面也被照亮。
+
+## 许可
+
+| 内容 | 协议 |
+|---|---|
+| Java / GLSL / Python 代码、构建脚本、程序化生成的贴图 | MIT，见 [LICENSE](LICENSE) |
+| 名称与角色设定（Gilgamesh / 王之财宝 / 天之锁） | 归 Type-Moon，非商业同人使用，见 [NOTICE](NOTICE) |
+| Curios API | LGPL-3.0，不随仓库分发 |
+
+网易版（基岩版附加包）实现不公开。
+

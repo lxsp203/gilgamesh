@@ -29,21 +29,39 @@ import java.util.Map;
  * <p>结果按 Item 缓存，只在第一次渲染时计算。
  */
 public final class WeaponAxis {
+    /** 长轴 + 模型质心。质心就是"视觉中心"，画东西时要把模型挪到这里。 */
+    public record Result(Vec3 axis, Vec3 center) {
+    }
+
     /** 每个物品算一次就够了。 */
-    private static final Map<Item, Vec3> CACHE = new HashMap<>();
+    private static final Map<Item, Result> CACHE = new HashMap<>();
 
     private WeaponAxis() {
     }
 
     public static Vec3 forStack(ItemStack stack) {
-        if (stack.isEmpty()) return new Vec3(0.0D, 1.0D, 0.0D);
+        return result(stack).axis();
+    }
+
+    /**
+     * 模型在**局部空间**里的质心。
+     *
+     * <p>物品模型的原点通常不在几何中心上（剑是斜着建模的），
+     * 直接把它放到世界锚点上，剑就会整体偏出去 —— 之前"剑不从门心出来"就是这个原因。
+     */
+    public static Vec3 centerOf(ItemStack stack) {
+        return result(stack).center();
+    }
+
+    public static Result result(ItemStack stack) {
+        if (stack.isEmpty()) return new Result(new Vec3(0.0D, 1.0D, 0.0D), Vec3.ZERO);
         return CACHE.computeIfAbsent(stack.getItem(), item -> compute(stack));
     }
 
-    private static Vec3 compute(ItemStack stack) {
+    private static Result compute(ItemStack stack) {
         List<double[]> points = collect(stack);
         if (points.size() < 4) {
-            return new Vec3(0.0D, 1.0D, 0.0D);
+            return new Result(new Vec3(0.0D, 1.0D, 0.0D), Vec3.ZERO);
         }
 
         // 质心
@@ -131,7 +149,7 @@ public final class WeaponAxis {
             }
         }
 
-        return new Vec3(vx, vy, vz);
+        return new Result(new Vec3(vx, vy, vz), new Vec3(cx, cy, cz));
     }
 
     /** 把模型所有四边形的顶点收集出来（模型坐标系）。 */

@@ -59,8 +59,8 @@ public final class ChainService {
     /** 下一次播放锁链氛围音的 tick。 */
     private static final Map<UUID, Long> NEXT_RATTLE = new HashMap<>();
 
-    /** 每次释放开几扇门、射出几条锁链。 */
-    private static final int GATES = 16;
+    /** 每次释放开几对门、射出几条锁链（上下各 {@code GATES} 扇，共 2×）。 */
+    private static final int GATES = 8;
     /** 门所在球面的半径。 */
     private static final double GATE_RADIUS = 8.0D;
 
@@ -103,23 +103,39 @@ public final class ChainService {
         dev.gilgamesh.util.Debug.log(
                 "chain: bound {} for {} ticks", target.getName().getString(), ticks);
 
-        // 视觉：以目标为球心开 16 扇门，每扇门射出一条锁链
+        // 视觉：上面 8 扇门 + 地面 8 扇门，一条链配一对。
+        // 链从上面的门笔直穿过目标，扎进地面那扇门里 —— 参考图就是这个结构，
+        // 末端不再收成尖刺（那是我先前自己加的，参考图里没有）。
         Vec3 centre = target.getBoundingBox().getCenter();
         // 门的球面半径随体型放大：末影龙那种大体型，半径 8 会直接开在它身体里
         double half = target.getBoundingBox().getSize() * 0.5D;
         double gateRadius = Math.max(GATE_RADIUS, half * 2.2D + 1.5D);
-        // 锁链要明显穿过身体、从另一侧透出来，而不是停在体表
-        double pass = Math.max(4.0D, half * 1.2D);
+        // 地面门离目标的水平距离：体型越大铺得越开，但留一个下限，
+        // 否则小生物脚下 8 扇门会挤成一朵花。
+        // 2.4 是让圆周（15 格）上 8 扇门之间留出约 1.9 格间距，不至于肩并肩。
+        double groundRadius = Math.max(2.4D, half * 0.9D + 1.4D);
 
-        java.util.List<Vec3> gatePositions = new java.util.ArrayList<>(GATES);
+        java.util.List<Vec3> gatePositions = new java.util.ArrayList<>(GATES * 2);
         for (int i = 0; i < GATES; i++) {
-            Vec3 dir = randomUpperHemisphere();
-            Vec3 from = centre.add(dir.scale(gateRadius));
-            gatePositions.add(from);
+            // 方位角按序号**均匀**分，仰角随机：上门和地面门共用同一个方位，
+            // 链子才落在同一个竖直平面里（参考图那种 X 形）。
+            // 纯随机会让地面门在圆周上互相叠住。
+            double azimuth = (i + Math.random() * 0.5D) / GATES * Math.PI * 2.0D;
+            double elevation = 0.22D + Math.random() * 0.65D;
 
-            // 终点落在球心另一侧，所以链身从门→穿过目标→从背面透出去
-            Vec3 to = centre.subtract(dir.scale(pass));
-            ChainPacket packet = new ChainPacket(from, to, centre, ticks);
+            double ring = Math.sqrt(Math.max(0.0D, 1.0D - elevation * elevation));
+            Vec3 dir = new Vec3(Math.cos(azimuth) * ring, elevation, Math.sin(azimuth) * ring)
+                    .normalize();
+
+            Vec3 from = centre.add(dir.scale(gateRadius));
+
+            // 地面对应的一扇：水平方向取反，链子才会先穿过目标再扎下去（参考图的 X 形）
+            Vec3 lower = groundGate(level, centre, dir, groundRadius);
+
+            gatePositions.add(from);
+            gatePositions.add(lower);
+
+            ChainPacket packet = new ChainPacket(from, lower, centre, ticks);
             for (ServerPlayer nearby : level.players()) {
                 if (nearby.distanceToSqr(centre) < 96.0D * 96.0D) {
                     ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> nearby), packet);
@@ -143,12 +159,29 @@ public final class ChainService {
         return true;
     }
 
-    /** 上半球均匀随机的单位向量：门只出现在目标头顶那半个球壳上。 */
-    private static Vec3 randomUpperHemisphere() {
-        double z = 0.15D + 0.85D * Math.random();       // 0.15~1，避开正侧面
-        double phi = Math.random() * Math.PI * 2.0D;
-        double r = Math.sqrt(Math.max(0.0D, 1.0D - z * z));
-        return new Vec3(Math.cos(phi) * r, z, Math.sin(phi) * r);
+    /**
+     * 地面上那一扇门：和上门在同一竖直平面里、水平方向相反，落在真实地形高度上。
+     *
+     * <p>水平方向取反是刻意的 —— 链子从上门出发，穿过目标，再扎到另一侧的地面，
+     * 这样 16 条链会互相交叉成一个笼子（参考图里的 X 形），而不是 16 根竖直的柱子。
+     *
+     * <p>高度用 {@code MOTION_BLOCKING_NO_LEAVES}：树叶不算地面，否则林子里门会浮在树顶。
+     */
+    private static Vec3 groundGate(ServerLevel level, Vec3 centre, Vec3 dir, double radius) {
+        Vec3 horizontal = new Vec3(dir.x, 0.0D, dir.z);
+        if (horizontal.lengthSqr() < 1.0E-6D) {
+            horizontal = new Vec3(1.0D, 0.0D, 0.0D);
+        }
+        horizontal = horizontal.normalize();
+
+        double x = centre.x - horizontal.x * radius;
+        double z = centre.z - horizontal.z * radius;
+        int groundY = level.getHeight(
+                net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                net.minecraft.util.Mth.floor(x), net.minecraft.util.Mth.floor(z));
+
+        // 抬 0.12 格：门的喉部是往法线反方向凹进去的，贴地会被地面切掉一截
+        return new Vec3(x, groundY + 0.12D, z);
     }
 
     private static void bind(ServerLevel level, LivingEntity target, int ticks) {

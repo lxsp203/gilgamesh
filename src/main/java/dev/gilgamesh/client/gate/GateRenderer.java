@@ -58,16 +58,15 @@ public final class GateRenderer {
     }
 
     private static ShaderInstance shader;
-    /** 液态金的颜色/法线贴图（自己生成，见 tools/make_liquid_texture.py）。 */
-    private static net.minecraft.client.renderer.texture.AbstractTexture liquidColor;
-    private static net.minecraft.client.renderer.texture.AbstractTexture liquidNormal;
-    private static boolean liquidLoaded;
     private static ShaderInstance composite;
     private static ClientLevel world;
     /** 鏁翠綋浜害锛?50 鎵囬棬鏄姞娉曟贩鍚堬紝鍙犲湪涓€璧峰緢瀹规槗杩囨洕锛屾墍浠ュ帇浣庡崟鎵囩殑璐＄尞銆?*/
     /** 鏁翠綋浜害锛?50 鎵囬棬鏄姞娉曟贩鍚堬紝鍙犲湪涓€璧峰緢瀹规槗杩囨洕锛屾墍浠ュ帇浣庡崟鎵囩殑璐＄尞銆?*/
     private static float intensity = 1.0F;
     /** 璋冭瘯锛氳烦杩囩灞?+ 鍚堟垚锛岀洿鎺ョ敾杩涗富鐢婚潰銆傞粯璁ゅ叧闂?鈥斺€?璧扮灞?鍚堟垚鎵嶆湁鏆楄涓?gamma銆?*/
+    // 直绘：门直接画进主画面。默认必须是 true ——
+    // 离屏 + 合成那条路（HDR 泛光）在部分显卡上会把主画面刷黑，之前就是这么黑过的。
+    // /gg direct 可以切到离屏路径做对比，但不要改这个默认值。
     private static boolean direct = true;
     /** 璋冭瘯锛氶棬蹇界暐娣卞害锛岀┛澧欏彲瑙併€傜敤鏉ユ帓闄ゅ湴褰㈤伄鎸°€?*/
     private static boolean noDepth = false;
@@ -75,7 +74,7 @@ public final class GateRenderer {
     private static boolean solid = false;
     /** 娉涘厜寮€鍏炽€傞粯璁ゅ叧闂?鈥斺€?鍏堟妸"闂ㄦ湰韬兘涓嶈兘鏄剧ず"纭涓嬫潵锛屽啀閫愮骇鎵撳紑銆?*/
     /** 泛光强度：三级模糊叠加后的权重，0 等于关掉。 */
-    private static final float BLOOM_STRENGTH = 0.22F;
+    private static final float BLOOM_STRENGTH = 0.34F;
     /** 泛光开关。默认开 —— 液态金的"发光厚度"主要靠它。 */
     private static boolean bloomEnabled = true;
     /** 鎬诲紑鍏筹細鏁存闂ㄧ殑娓叉煋閮戒笉璺戯紝鐢ㄦ潵纭榛戝睆鏄笉鏄垜浠殑 pass 閫犳垚鐨勩€?*/
@@ -88,6 +87,15 @@ public final class GateRenderer {
     private static long lastTrace;
 
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("gilgamesh");
+
+    /**
+     * 诊断输出总开关。
+     *
+     * <p>发布版**必须**是 false：{@code diag()} 每 500ms 调一次 {@code glReadPixels}，
+     * 那是强制同步、会打断整条渲染流水线的操作，光这一项就能吃掉几帧。
+     * 排查黑屏时再打开。
+     */
+    private static final boolean DEBUG_DIAG = false;
 
     private GateRenderer() {
     }
@@ -120,6 +128,7 @@ public final class GateRenderer {
 
     private static void debug(RenderLevelStageEvent event, Vec3 camera, Matrix4f viewProjection,
                               boolean deferred, int quads, long now) {
+        if (!DEBUG_DIAG) return;
         if (now - lastDebug < 2000L) return;
         lastDebug = now;
 
@@ -142,24 +151,8 @@ public final class GateRenderer {
                 (float) camera.x, (float) camera.y, (float) camera.z);
     }
 
-    /** 懒加载两张液态金贴图，并塞进着色器的采样器。 */
-    private static void bindLiquidTextures() {
-        if (!liquidLoaded) {
-            liquidLoaded = true;
-            try {
-                net.minecraft.client.renderer.texture.TextureManager manager =
-                        Minecraft.getInstance().getTextureManager();
-                liquidColor = manager.getTexture(new net.minecraft.resources.ResourceLocation(
-                        dev.gilgamesh.GilgameshVfx.ID, "textures/effect/liquid_gold.png"));
-                liquidNormal = manager.getTexture(new net.minecraft.resources.ResourceLocation(
-                        dev.gilgamesh.GilgameshVfx.ID, "textures/effect/liquid_gold_n.png"));
-            } catch (Throwable failure) {
-                LOGGER.warn("液态金贴图加载失败，门会退回程序化材质", failure);
-            }
-        }
-        if (liquidColor != null) shader.setSampler("LiquidSampler", liquidColor);
-        if (liquidNormal != null) shader.setSampler("LiquidNormal", liquidNormal);
-    }
+    // 门的材质已经完全程序化（portal.fsh），不再需要液态金贴图。
+    // 这里保留一个空实现，方便以后加真正的贴图层时有个挂点。
 
     public static void setShader(ShaderInstance value) {
         shader = value;
@@ -204,6 +197,19 @@ public final class GateRenderer {
         }
     }
 
+    /**
+     * 开一扇「前景门」（第一人称取物动画用）：跳过近距淡出，位置与朝向由调用方每帧更新。
+     *
+     * @param centre 门心（世界坐标）
+     * @param facing 门面法线要指向的点（平放时就是正上方）
+     */
+    public static Gate addForeground(Vec3 centre, float radius, Vec3 facing, long lifeMs) {
+        Gate gate = new Gate(centre, radius, 0.37F, 0.5F, EffectClock.millis(),
+                Math.max(200L, lifeMs), false, facing, 0L, true);
+        GATES.add(gate);
+        return gate;
+    }
+
     /** 鎹笘鐣屾垨鏃堕棿鍒版湡鏃舵竻鐞嗐€傛瘡瀹㈡埛绔?tick 璋冧竴娆°€?*/
     public static void tick() {
         Minecraft minecraft = Minecraft.getInstance();
@@ -230,15 +236,10 @@ public final class GateRenderer {
         Matrix4f view = new Matrix4f(event.getPoseStack().last().pose());
         Matrix4f viewProjection = new Matrix4f(event.getProjectionMatrix()).mul(view);
 
-        // 门墙挂在玩家身后 2.5~5.5 格，而第三人称后视的相机正好在身后 4 格 ——
-        // 镜头直接落在门墙内部，几十扇门贴着镜头，画出来就是"世界一片黑、HUD 还在"。
-        // 第一人称看不到背后，后视相机又在墙里，这两种机位都不画这面墙；
-        // 只有前视（F5 两次）和观察者视角才会看到它。
-        net.minecraft.client.CameraType cameraType = minecraft.options.getCameraType();
-        boolean firstPerson = cameraType.isFirstPerson();
-        boolean cameraInsideWall = cameraType == net.minecraft.client.CameraType.THIRD_PERSON_BACK;
-        float treasuryAlpha = (firstPerson || cameraInsideWall)
-                ? 0.0F : TreasuryGates.alpha(event.getPartialTick());
+        // 门的穹顶中心在玩家胸口，第三人称相机（身后 4 格）会落在穹顶内侧。
+        // 以前的做法是"这两种机位整段不画"，代价是参考图最经典的那个机位反而看不到门；
+        // 现在改成按到镜头的距离逐扇淡出（见 emitGate），任何机位都能正常显示。
+        float treasuryAlpha = TreasuryGates.alpha(event.getPartialTick());
 
         // 娌℃湁浠讳綍鍙鐨勯棬鏃讹紝杩炵灞忓拰鍚堟垚閮戒笉璇ョ 鈥斺€?涓€娆″叏灞忓悎鎴愯冻浠ユ妸鐢婚潰鍒烽粦銆?
         boolean anythingToDraw = !GATES.isEmpty() || (treasuryAlpha > 0.002F && !TREASURY.isEmpty());
@@ -251,6 +252,7 @@ public final class GateRenderer {
 
         if (!deferred) {
             drawGates(viewProjection, camera, billboard, now, treasuryAlpha);
+            // 门里不再画静态武器：剑只作为弹体存在（见 ThrownWeaponEntity / TrailClient）
             debug(event, camera, viewProjection, false, TREASURY.size() + GATES.size(), now);
             diag(false, false, treasuryAlpha);
             return;
@@ -288,6 +290,8 @@ public final class GateRenderer {
                 bloom ? GateBloom.target(1) : null,
                 bloom ? GateBloom.target(2) : null,
                 bloom ? BLOOM_STRENGTH : 0.0F);
+        // 武器画在合成之后：它是逆光剪影，不该被色调映射和泛光再处理一遍
+        // 门里不再画静态武器：剑只作为弹体存在（见 ThrownWeaponEntity / TrailClient）
         debug(event, camera, viewProjection, true, TREASURY.size() + GATES.size(), now);
         trace(targetId, boundAfterBegin, layerCenter, afterGate, tracing ? readCenter() : null);
         diag(true, bloomEnabled, treasuryAlpha);
@@ -310,6 +314,7 @@ public final class GateRenderer {
      */
     private static void trace(int targetId, int boundAfterBegin, int[] layerCenter,
                               int[] afterGate, int[] afterComposite) {
+        if (!DEBUG_DIAG) return;
         long now = EffectClock.millis();
         if (now - lastTrace < 2000L) return;
         lastTrace = now;
@@ -328,6 +333,7 @@ public final class GateRenderer {
      * 姝ｅ父鎯呭喌涓?err 搴旇涓€鐩存槸 0銆?
      */
     private static void diag(boolean deferred, boolean bloom, float treasuryAlpha) {
+        if (!DEBUG_DIAG) return;
         long now = EffectClock.millis();
         if (now - lastDiag < 500L) return;
         lastDiag = now;
@@ -419,13 +425,15 @@ public final class GateRenderer {
         try (GlState ignored = new GlState()) {
             shader.safeGetUniform("ViewProjection").set(viewProjection);
             shader.safeGetUniform("Time").set(EffectClock.seconds());
-            shader.safeGetUniform("Intensity").set(intensity);
+            // 着色器按"1.0 = 授权亮度"写。直绘进 8 位主画面时没有色调映射，
+            // 亮部会被逐通道截断、颜色发钝，所以补一点；走 HDR 那条则压回来，
+            // 把 >1 的高光留给泛光。
+            shader.safeGetUniform("Intensity").set(intensity * (direct ? 1.15F : 0.62F));
             // 闂ㄦ槸鑷彂鍏夌殑锛屼絾鍦ㄤ几鎵嬩笉瑙佷簲鎸囩殑鍦版柟鏁村睆绾寒浼氬儚璐寸焊锛?
             // 鐢ㄧ帺瀹舵墍鍦ㄤ綅缃殑涓栫晫浜害鍋氫竴鐐圭偣姝ｅ悜琛ュ伩銆?
             shader.safeGetUniform("Ambient").set(ambient());
 
             RenderSystem.setShader(() -> shader);
-            bindLiquidTextures();
             if (noDepth) {
                 RenderSystem.disableDepthTest();
             } else {
@@ -441,24 +449,22 @@ public final class GateRenderer {
             RenderSystem.blendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA,
                     GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
 
-            BufferBuilder buffer = RenderBuffers.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            // 必须是 TRIANGLES：PortalMesh 每个四边形写 6 个顶点（两个三角形），
+            // 和 tools/preview_portal.py 完全一致。用 QUADS 的话每 4 个顶点就被
+            // 当成一个四边形，整批顶点会错位，门会被画成互相穿插的碎片。
+            BufferBuilder buffer = RenderBuffers.begin(VertexFormat.Mode.TRIANGLES,
+                    DefaultVertexFormat.POSITION_TEX_COLOR);
             // alpha 混合必须从远到近画，否则叠放顺序会错
-            // 第三人称后视：相机就在门墙深度里，任何一扇门贴着镜头都会糊住整个画面，
-            // 所以这个机位连临时门（齐射/围杀）也一起不画。
-            boolean cameraInsideWall = Minecraft.getInstance().options.getCameraType()
-                    == net.minecraft.client.CameraType.THIRD_PERSON_BACK;
-            List<Gate> transientSorted = new ArrayList<>(cameraInsideWall ? List.of() : GATES);
+            List<Gate> transientSorted = new ArrayList<>(GATES);
             transientSorted.sort((a, b) -> Double.compare(b.center.distanceToSqr(camera), a.center.distanceToSqr(camera)));
             for (Gate gate : transientSorted) {
                 append(buffer, gate, camera, billboard, now);
             }
             // 闂ㄩ樀锛氳汉鍦ㄧ帺瀹惰韩鍚庣殑绔栫洿骞抽潰閲岋紝鏈濆悜鐢卞喕缁撶殑鏈濆悜鍐冲畾锛屼笉璺熺浉鏈恒€?
-            Vec3 ringRight = ringRight();
-            Vec3 ringUp = new Vec3(0.0D, 1.0D, 0.0D);
             List<Gate> treasurySorted = new ArrayList<>(TREASURY);
             treasurySorted.sort((a, b) -> Double.compare(b.center.distanceToSqr(camera), a.center.distanceToSqr(camera)));
             for (Gate gate : treasurySorted) {
-                appendAxis(buffer, gate, camera, ringRight, ringUp, now, treasuryAlpha);
+                appendAxis(buffer, gate, camera, billboard, now, treasuryAlpha);
             }
             BufferBuilder.RenderedBuffer mesh = buffer.end();
             if (!mesh.isEmpty()) BufferUploader.drawWithShader(mesh);
@@ -550,7 +556,17 @@ public final class GateRenderer {
     }
 
     /** 鐢ㄧ粰瀹氫袱涓酱鍐欎竴鎵囬棬锛堥棬闃电敤锛氳酱鏉ヨ嚜鍐荤粨鐨勬湞鍚戯級銆?*/
-    private static void appendAxis(BufferBuilder buffer, Gate gate, Vec3 camera, Vec3 rightAxis, Vec3 upAxis,
+    /**
+     * 门阵里的门（玩家身后那 150 扇）。
+     *
+     * <p>朝向分两种：
+     * <ul>
+     *   <li>{@code facing != null}：法线指向这个点（围杀生物那 32 扇，冲着猎物开）；</li>
+     *   <li>{@code facing == null}：billboard 对着相机 —— 身后的门阵必须这样，
+     *       否则从背后的相机看过去，每扇门都在背对我们。</li>
+     * </ul>
+     */
+    private static void appendAxis(BufferBuilder buffer, Gate gate, Vec3 camera, Billboard billboard,
                                    long now, float alphaScale) {
         if (alphaScale <= 0.002F) return;
         float alpha = gate.alpha(now) * alphaScale;
@@ -569,76 +585,52 @@ public final class GateRenderer {
         }
         float pop = gate.appearMs > 0L ? 0.35F + 0.65F * open : 1.0F;
 
+        Vec3 rightAxis;
+        Vec3 upAxis;
+        if (gate.facing != null) {
+            Vec3 normal = gate.facing.subtract(gate.center);
+            if (normal.lengthSqr() < 1.0E-6D) return;
+            normal = normal.normalize();
+            Vec3 helper = Math.abs(normal.y) > 0.9D
+                    ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+            rightAxis = normal.cross(helper).normalize();
+            upAxis = rightAxis.cross(normal).normalize();
+        } else {
+            rightAxis = billboard.right();
+            upAxis = billboard.up();
+        }
+
         float age = gate.age01(now);
         Vec3 center = gate.center.subtract(camera);
         emitGate(buffer, center, rightAxis, upAxis, gate.radius * pop, gate, age, alpha);
     }
 
     /**
-     * 一扇门 = 前盘 + 后盘 + 一圈侧壁，做成有厚度的短圆筒。
+     * 一扇门 = 内盘 + 车削的唇/喉部（见 {@link PortalMesh}）。
      *
-     * <p>部件 id 塞进顶点色的 variant 低位（part + variant*0.1），片元里再拆开：
-     * 0=前盘、1=后盘（压暗）、2=侧壁（按圆柱法线打光）。这样不用改顶点格式。
+     * <p>这里只负责两件事：相机附近的门淡出（不然贴脸的门会糊住整个屏幕），
+     * 以及把朝向交给网格。
      */
     private static void emitGate(BufferBuilder buffer, Vec3 center, Vec3 rightAxis, Vec3 upAxis,
                                  float radius, Gate gate, float age, float alpha) {
-        // 相机插进门墙时（第三人称相机正好停在门墙的深度里），贴脸的门会把整个屏幕糊住，
-        // 看起来就是"世界黑了、HUD 还在"。这里让镜头附近的门直接淡到 0：
-        // 2 格以内全透明，4.5 格以外全亮 —— 镜头永远待在墙外面。
-        double distance = center.length();
-        if (distance > 0.001D) {
-            alpha *= (float) Math.min(1.0D, Math.max(0.0D, (distance - 2.0D) / 2.5D));
-            if (alpha <= 0.002F) return;
+        // 门阵挂在玩家身后 2.5~5.5 格，而第三人称相机就在身后 4 格 ——
+        // 镜头正好落在门阵内部。这里按到镜头的距离逐扇淡出：1.6 格以内全透明，
+        // 3.4 格以外全亮，于是"贴脸的门糊满屏幕"这件事从几何上就不可能发生。
+        // 取物动画的前景门是例外：它就开在手边，不能淡。
+        if (!gate.foreground) {
+            double distance = center.length();
+            if (distance > 0.001D) {
+                alpha *= (float) Math.min(1.0D, Math.max(0.0D, (distance - 1.6D) / 1.8D));
+                if (alpha <= 0.002F) return;
+            }
         }
 
-        Vec3 normal = rightAxis.cross(upAxis);
+        // up × right 才是这对基的"外法线"（right × up 是它的反向）
+        Vec3 normal = upAxis.cross(rightAxis);
         if (normal.lengthSqr() < 1.0E-8D) return;
         normal = normal.normalize();
 
-        Vec3 r = rightAxis.scale(radius);
-        Vec3 u = upAxis.scale(radius);
-        Vec3 half = normal.scale(radius * THICKNESS * 0.5F);
-
-        Vec3 front = center.add(half);
-        Vec3 back = center.subtract(half);
-
-        quad(buffer, front, r, u, gate, age, alpha, 0.0F);
-        quad(buffer, back, r.scale(0.98F), u.scale(0.98F), gate, age, alpha, 1.0F);
-        side(buffer, front, back, r, u, gate, age, alpha);
-    }
-
-    private static void quad(BufferBuilder buffer, Vec3 center, Vec3 r, Vec3 u,
-                             Gate gate, float age, float alpha, float part) {
-        vertex(buffer, center.subtract(r).subtract(u), -1.0F, -1.0F, gate, age, alpha, part);
-        vertex(buffer, center.subtract(r).add(u), -1.0F, 1.0F, gate, age, alpha, part);
-        vertex(buffer, center.add(r).add(u), 1.0F, 1.0F, gate, age, alpha, part);
-        vertex(buffer, center.add(r).subtract(u), 1.0F, -1.0F, gate, age, alpha, part);
-    }
-
-    private static void side(BufferBuilder buffer, Vec3 front, Vec3 back, Vec3 r, Vec3 u,
-                             Gate gate, float age, float alpha) {
-        for (int i = 0; i < SIDE_SEGMENTS; i++) {
-            double a0 = (Math.PI * 2.0D * i) / SIDE_SEGMENTS;
-            double a1 = (Math.PI * 2.0D * (i + 1)) / SIDE_SEGMENTS;
-            float c0 = (float) Math.cos(a0);
-            float s0 = (float) Math.sin(a0);
-            float c1 = (float) Math.cos(a1);
-            float s1 = (float) Math.sin(a1);
-            Vec3 d0 = r.scale(c0).add(u.scale(s0));
-            Vec3 d1 = r.scale(c1).add(u.scale(s1));
-            // uv 给的是圆周方向，片元里当圆柱法线用
-            vertex(buffer, front.add(d0), c0, s0, gate, age, alpha, 2.0F);
-            vertex(buffer, front.add(d1), c1, s1, gate, age, alpha, 2.0F);
-            vertex(buffer, back.add(d1), c1, s1, gate, age, alpha * 0.85F, 2.0F);
-            vertex(buffer, back.add(d0), c0, s0, gate, age, alpha * 0.85F, 2.0F);
-        }
-    }
-
-    private static void vertex(BufferBuilder buffer, Vec3 point, float u, float v,
-                               Gate gate, float age, float alpha, float part) {
-        buffer.vertex((float) point.x, (float) point.y, (float) point.z)
-                .uv(u, v)
-                .color(gate.seed, part + gate.variant * 0.1F, age, alpha)
-                .endVertex();
+        PortalMesh.emit(buffer, center, rightAxis, upAxis, normal, radius,
+                gate.seed, gate.variant, alpha);
     }
 }

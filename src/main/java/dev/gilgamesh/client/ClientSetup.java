@@ -40,11 +40,12 @@ public final class ClientSetup {
     public static void registerShaders(RegisterShadersEvent event) {
         GateRenderer.setShader(null);
         GateRenderer.setComposite(null);
+        dev.gilgamesh.client.render.TakeOutGlow.setShader(null);
 
         try {
             event.registerShader(
                     new PipelineShader(event.getResourceProvider(),
-                            new ResourceLocation(GilgameshVfx.ID, "gate"),
+                            new ResourceLocation(GilgameshVfx.ID, "portal"),
                             DefaultVertexFormat.POSITION_TEX_COLOR),
                     GateRenderer::setShader);
         } catch (IOException | RuntimeException failure) {
@@ -100,6 +101,16 @@ public final class ClientSetup {
                     dev.gilgamesh.client.render.ChainClient::setVortexShader);
         } catch (IOException | RuntimeException failure) {
             LOGGER.warn("锁链交汇点着色器加载失败，涡旋将不会显示", failure);
+        }
+
+        try {
+            event.registerShader(
+                    new PipelineShader(event.getResourceProvider(),
+                            new ResourceLocation(GilgameshVfx.ID, "takeout_glow"),
+                            DefaultVertexFormat.POSITION_TEX_COLOR),
+                    dev.gilgamesh.client.render.TakeOutGlow::setShader);
+        } catch (IOException | RuntimeException failure) {
+            LOGGER.warn("取物金光着色器加载失败，剑将没有金光", failure);
         }
     }
 

@@ -42,6 +42,8 @@ public final class ClientEvents {
         FireModeClient.tick();
         TrailClient.tick(Minecraft.getInstance());
         dev.gilgamesh.client.render.ChainClient.tick();
+        dev.gilgamesh.client.render.SparkleClient.tick(Minecraft.getInstance());
+        dev.gilgamesh.client.render.TakeOutAnimation.tick();
         captureTick();
         pollKeys();
     }
@@ -85,16 +87,34 @@ public final class ClientEvents {
 
     // ---------------------------------------------------------------- 自动截图（开发用）
 
-    /** 门阵稳定显示后自动截图（开发用，默认关闭）。 */
-    private static final boolean AUTO_CAPTURE = false;
+    /**
+     * 自动截图开关。默认关；开发时用两种方式打开：
+     * <ul>
+     *   <li>JVM 参数 {@code -Dgilgamesh.capture=true}；</li>
+     *   <li>在 run/ 下放一个空文件 {@code capture.flag}。</li>
+     * </ul>
+     * 打开后会自动强制显示门阵、切到第三人称，并各存一张 back/front 截图。
+     */
     private static int visibleTicks;
     private static int captureState;
+    private static boolean captureForced;
     private static net.minecraft.client.CameraType savedCameraType;
 
+    private static boolean captureEnabled(Minecraft minecraft) {
+        if (Boolean.getBoolean("gilgamesh.capture")) return true;
+        return java.nio.file.Files.exists(minecraft.gameDirectory.toPath().resolve("capture.flag"));
+    }
+
     private static void captureTick() {
-        if (!AUTO_CAPTURE) return;
         Minecraft minecraft = Minecraft.getInstance();
+        if (!captureEnabled(minecraft)) return;
         if (minecraft.player == null || minecraft.level == null) return;
+
+        // 捕捉时不管有没有饰品，都强制把门阵显示出来
+        if (!captureForced) {
+            captureForced = true;
+            TreasuryGates.toggleForced();
+        }
 
         switch (captureState) {
             case 0 -> {
@@ -114,6 +134,25 @@ public final class ClientEvents {
                 captureState = 4;
             }
             case 4 -> captureState = 5;
+            // 8/9：故意放一轮星芒，确认出膛粒子确实出现（也用来回归"不要把画面弄白"）
+            case 8 -> {
+                net.minecraft.world.phys.Vec3 eye = minecraft.player.getEyePosition();
+                net.minecraft.world.phys.Vec3 dir = minecraft.player.getLookAngle();
+                net.minecraft.world.phys.Vec3 at = eye.add(dir.scale(4.0D));
+                for (int i = 0; i < 8; i++) {
+                    minecraft.level.addParticle(net.minecraft.core.particles.ParticleTypes.CRIT,
+                            at.x, at.y, at.z,
+                            (Math.random() - 0.5D) * 0.12D, Math.random() * 0.08D,
+                            (Math.random() - 0.5D) * 0.12D);
+                }
+                if (++visibleTicks > 4) {
+                    visibleTicks = 0;
+                    captureState = 9;
+                }
+            }
+            case 9 -> {
+                // 这一帧由渲染回调拍第三张
+            }
             case 6 -> {
                 minecraft.options.setCameraType(savedCameraType == null
                         ? net.minecraft.client.CameraType.FIRST_PERSON : savedCameraType);
@@ -127,9 +166,20 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onRenderStage(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS) {
+            // 这个阶段的 PoseStack 里装的是**视图矩阵**，取物动画要用它把世界坐标投到相机空间
+            dev.gilgamesh.client.render.TakeOutAnimation.captureView(event);
+            return;
+        }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             // 只接 AFTER_PARTICLES：这一阶段 PoseStack 还停在摄像机视图矩阵上。
+            // 取物动画的门跟着手走，先更新它的位置，再交给 GateRenderer 统一提交。
+            dev.gilgamesh.client.render.TakeOutAnimation.renderGate(event);
             GateRenderer.render(event);
+            // 手臂/武器画在门之后：门不写深度，后画才压在门前面；且与世界层同投影
+            dev.gilgamesh.client.render.FirstPersonArm.renderWorld(event);
+            // 金光最后画：加色混合盖在剑刃上，看起来才是剑自己在发亮
+            dev.gilgamesh.client.render.TakeOutGlow.render(event);
             TrailClient.render(event);
             dev.gilgamesh.client.render.ChainClient.render(event);
             return;
@@ -144,8 +194,24 @@ public final class ClientEvents {
         } else if (captureState == 5) {
             net.minecraft.client.Screenshot.grab(minecraft.gameDirectory, "gate_front.png",
                     minecraft.getMainRenderTarget(), message -> { });
+            // 接着做星芒实验，而不是直接收工
+            captureState = 8;
+        } else if (captureState == 9) {
+            net.minecraft.client.Screenshot.grab(minecraft.gameDirectory, "gate_sparkle.png",
+                    minecraft.getMainRenderTarget(), message -> { });
             captureState = 6;
         }
+    }
+
+    /**
+     * 第一人称手臂：动画期间**只改原版骨骼的角度**，手臂仍由原版渲染。
+     *
+     * <p>自己拼盒子画出来的手臂贴图对不上（实测整条是黑的），而原版画的本来就是玩家自己的手，
+     * 只要在它渲染前把 {@code PlayerModel.rightArm} 转一下就有动作了。
+     */
+    @SubscribeEvent
+    public static void onRenderHand(net.minecraftforge.client.event.RenderHandEvent event) {
+        dev.gilgamesh.client.render.FirstPersonArm.poseVanillaArm(event);
     }
 
     @SubscribeEvent
@@ -251,6 +317,31 @@ public final class ClientEvents {
                     if (player != null) {
                         player.displayClientMessage(net.minecraft.network.chat.Component.literal(
                                 "请求打开宝库"), true);
+                    }
+                    return 1;
+                }))
+                .then(Commands.literal("anim").executes(context -> {
+                    // 直接播一遍取物动画，不用走「开界面 → 拿东西 → 关界面」
+                    LocalPlayer player = Minecraft.getInstance().player;
+                    if (player == null) return 0;
+                    net.minecraft.world.item.ItemStack stack = player.getMainHandItem();
+                    if (stack.isEmpty()) {
+                        stack = new net.minecraft.world.item.ItemStack(
+                                net.minecraft.world.item.Items.DIAMOND_SWORD);
+                    }
+                    dev.gilgamesh.client.render.TakeOutAnimation.start(stack, 1);
+                    player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                            "取物动画：" + stack.getHoverName().getString()), true);
+                    return 1;
+                }))
+                .then(Commands.literal("static").executes(context -> {
+                    // 静态摆位：手臂 + 门 + 武器 定格在最终状态，用来核对构图
+                    dev.gilgamesh.client.render.TakeOutAnimation.toggleStatic();
+                    LocalPlayer player = Minecraft.getInstance().player;
+                    if (player != null) {
+                        player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                                dev.gilgamesh.client.render.TakeOutAnimation.isStatic()
+                                        ? "静态摆位：开" : "静态摆位：关"), true);
                     }
                     return 1;
                 }))

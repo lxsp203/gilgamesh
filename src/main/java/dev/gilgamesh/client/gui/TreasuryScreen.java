@@ -26,19 +26,30 @@ public class TreasuryScreen extends AbstractContainerScreen<TreasuryMenu> {
     private static final int TITLE_GOLD = 0xFFE8C860;
     private static final int LABEL_GREY = 0xFFB9B2A4;
 
-    /** 宝库格子：与 TreasuryMenu 保持一致。 */
-    private static final int GRID_X = 8;
-    private static final int GRID_Y = 20;
-    private static final int CELL = 18;
-    private static final int GRID_COLS = 9;
-    private static final int GRID_ROWS = 6;
+    /** 宝库格子：与 TreasuryMenu 保持一致（竖排 6×9）。 */
+    private static final int GRID_X = TreasuryMenu.RACK_X;
+    private static final int GRID_Y = TreasuryMenu.RACK_Y;
+    private static final int CELL = TreasuryMenu.RACK_STEP;
+    private static final int GRID_COLS = TreasuryMenu.TREASURY_COLS;
+    private static final int GRID_ROWS = TreasuryMenu.TREASURY_ROWS;
+    /** 武器架与背包之间的竖直分隔线。 */
+    private static final int DIVIDER_X = 116;
 
     public TreasuryScreen(TreasuryMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
-        this.imageWidth = 176;
-        this.imageHeight = 224;
-        this.inventoryLabelY = 136;
-        this.titleLabelY = 6;
+        // 只装武器架：6 列 × 9 行 + 标题
+        this.imageWidth = 124;
+        this.imageHeight = 190;
+        this.inventoryLabelY = -10000;
+        this.titleLabelY = 5;
+    }
+
+    /** 面板贴屏幕左缘、往上提一些。 */
+    @Override
+    protected void init() {
+        super.init();
+        this.leftPos = 2;
+        this.topPos = Math.max(4, (this.height - this.imageHeight) / 2 - 40);
     }
 
     @Override
@@ -117,19 +128,14 @@ public class TreasuryScreen extends AbstractContainerScreen<TreasuryMenu> {
         // 标题下的金色细线
         graphics.fill(left + 6, top + 16, right - 6, top + 17, BORDER_GOLD_DIM);
 
+        // 左：竖排武器架（6 × 9）
         drawSlotGrid(graphics, left + GRID_X, top + GRID_Y, GRID_COLS, GRID_ROWS);
 
-        // 宝库与背包之间的分隔条（双线 + 中间一颗菱形点缀）
-        int splitY = top + 132;
-        graphics.fill(left + 6, splitY, right - 6, splitY + 1, BORDER_GOLD_DIM);
-        graphics.fill(left + 6, splitY + 2, right - 6, splitY + 3, 0x33C9A227);
-        graphics.fill(left + imageWidth / 2 - 2, splitY + 1, left + imageWidth / 2 + 2, splitY + 3, BORDER_GOLD);
+        // 面板正下方：快捷栏 9 格（拖出来的武器放这里）
+        drawSlotGrid(graphics, left + TreasuryMenu.HB_X, top + TreasuryMenu.HB_Y,
+                9, 1, 0x33FFFFFF, 0x66D9B34A);
 
-        // 背包格子（略淡，避免抢主体视线）
-        drawSlotGrid(graphics, left + 8, top + 146, 9, 3, 0x1AFFFFFF, 0x1AD9B34A);
-        drawSlotGrid(graphics, left + 8, top + 204, 9, 1, 0x1AFFFFFF, 0x1AD9B34A);
-
-        // 最后再叠光晕：必须画在面板之上，否则被底色盖住（之前就是画在面板之前的）
+        // 最后再叠光晕：必须画在面板之上，否则被底色盖住
         glow(graphics, left, top, right, bottom);
     }
 
@@ -213,9 +219,8 @@ public class TreasuryScreen extends AbstractContainerScreen<TreasuryMenu> {
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
         graphics.drawString(font, title, titleLabelX, titleLabelY, TITLE_GOLD, false);
-        graphics.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, LABEL_GREY, false);
 
-        // 总量伤害：所有武器攻击力之和 ÷ 5 = 每一发的固定伤害
+        // 总量伤害：所有武器攻击力之和 ÷ 5 = 每一发的固定伤害（画在面板底部）
         float total = 0.0F;
         for (int i = 0; i < dev.gilgamesh.item.GoldenTreasuryItem.CAPACITY; i++) {
             net.minecraft.world.item.ItemStack stack = menu.getSlot(i).getItem();
@@ -226,6 +231,6 @@ public class TreasuryScreen extends AbstractContainerScreen<TreasuryMenu> {
         float perShot = dev.gilgamesh.core.WeaponDamage.simulate(total);
         String text = String.format("总攻击 %.1f → 每发 %.1f", total, perShot);
         int width = font.width(text);
-        graphics.drawString(font, text, imageWidth - 8 - width, titleLabelY + 10, 0xFFC9A227, false);
+        graphics.drawString(font, text, (imageWidth - width) / 2, imageHeight - 12, 0xFFC9A227, false);
     }
 }

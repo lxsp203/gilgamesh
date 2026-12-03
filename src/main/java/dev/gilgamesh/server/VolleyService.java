@@ -170,6 +170,8 @@ public final class VolleyService {
         if (budget <= 0) return;
         int volley = Math.min(HOLD_GATES, budget);
 
+        // 出膛点必须和客户端画出来的那 150 扇门**完全一致**：
+        // 两边共用 GateLayout.scatter()，改布局会同时改掉两边的位置。
         Set<Integer> chosen = new HashSet<>();
         while (chosen.size() < volley) {
             chosen.add(RANDOM.nextInt(GateLayout.COUNT));

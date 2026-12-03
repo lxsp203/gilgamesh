@@ -9,6 +9,13 @@ import java.util.List;
 /**
  * 150 扇门在玩家背后的随机分布。纯数学，不碰渲染，也不依赖 World。
  *
+ * <p><b>这套布局是客户端和服务端共用的，改之前先想清楚两件事：</b>
+ * <ol>
+ *   <li>{@link dev.gilgamesh.client.gate.TreasuryGates} 用它排玩家身后那面门阵（纯客户端装饰）；</li>
+ *   <li>{@code VolleyService.fireHold} 用它算长按齐射的**出膛点**——武器必须从看得见的
+ *       那扇门里飞出来，两边算出来的坐标差一格都会露馅。</li>
+ * </ol>
+ *
  * <p>参考 {@code D:\...mod\gilgamesh} 的 {@code GateRing.scatter}：门不再排在一个平面上，
  * 而是撒在玩家背后的一段**锥形体积**里——前后错落、左右上下随机，彼此还留一点最小间距，
  * 所以既不会排成整齐的格子，也不会挤成一片糊。
@@ -181,5 +188,17 @@ public final class GateLayout {
                 .add(0.0D, HEIGHT + offset.up(), 0.0D)
                 .add(back(yawDegrees).scale(offset.back()))
                 .add(right(yawDegrees).scale(offset.side()));
+    }
+
+    /**
+     * 第 {@code index} 扇门的半径（格）。
+     *
+     * <p>150 扇门如果全一样大，看上去像一排贴纸。用序号做一个确定性的抖动：
+     * 不参与服务端的出膛点计算（那里只需要位置），但每次重建都一样，不会闪。
+     */
+    public static float size(int index) {
+        double h = Math.sin(index * 12.9898D) * 43758.5453D;
+        double f = h - Math.floor(h);
+        return (float) (HALF_SIZE * (0.82D + 0.42D * f));
     }
 }

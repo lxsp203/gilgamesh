@@ -37,5 +37,8 @@ public final class ModNetwork {
         CHANNEL.registerMessage(id++, ChainPacket.class,
                 ChainPacket::encode, ChainPacket::decode, ChainPacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, TreasuryTakeOutPacket.class,
+                TreasuryTakeOutPacket::encode, TreasuryTakeOutPacket::decode, TreasuryTakeOutPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 }

@@ -2,11 +2,34 @@
 build/
 .gradle/
 *.class
-compile2.log
-final-build.log
+*.log
 
 # ---- Minecraft 运行目录（世界、日志、截图、下载的资源）----
 run/
+
+# ---- 本地编译期依赖：第三方 jar 不随仓库分发 ----
+libs/
+
+# ---- 网易版（基岩版附加包）----
+# 该部分不公开，仅本地保留
+netease-vfx/
+
+# ---- 预览图由脚本生成，但留一份最新的方便看 ----
+!preview/
+preview/_*.png
+preview/*_debug*.png
+
+# ---- 构建日志草稿 ----
+build_log.txt
+compile_out.txt
+compile2.log
+final-build.log
+build_release.log
+run_client.log
+
+# ---- 视频素材（放 Release，不进仓库）----
+*.mp4
+*.mkv
 
 # ---- IDE ----
 .idea/
@@ -18,6 +41,3 @@ run/
 # ---- Python ----
 __pycache__/
 *.pyc
-
-# ---- 网易版打包产物 ----
-netease-vfx/dist/

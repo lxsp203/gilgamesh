@@ -1,0 +1,18 @@
+* text=auto eol=lf
+
+# 二进制：不要做换行转换，也不要当成文本 diff
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.jar   binary
+*.mesh  binary
+*.pmx   binary
+*.mp4   binary
+
+# Windows 脚本必须 CRLF
+*.bat   text eol=crlf
+gradlew.bat text eol=crlf
+# Unix 入口脚本必须 LF
+gradlew text eol=lf
+*.sh    text eol=lf

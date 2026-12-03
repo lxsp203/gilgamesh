@@ -30,9 +30,48 @@ import java.util.Map;
  * </ul>
  */
 public final class ChainClient {
-    private static final int SIDES = 8;
     private static final int SEGMENTS = 24;
-    private static final float RADIUS = 0.055F;
+    private static final float RADIUS = 0.140F;
+    /** 链环：长半轴 / 短半轴 / 环管半径 / 环间距（都是格）。 */
+    private static final float LINK_LONG = 0.145F;
+    private static final float LINK_SHORT = 0.088F;
+    private static final float LINK_TUBE = 0.021F;
+    private static final float LINK_SPACING = 0.120F;
+    /**
+     * 单条链最多多少节。
+     *
+     * <p>这是天之锁掉帧的根源：原来 {@code linkCount = curveLength / LINK_SPACING}
+     * 没有上限，一条 12 格的链是 100 节，而末影龙那种（门半径 19 + 穿透 9.6）
+     * 长度接近 29 格 → **239 节**。每节 96 个四边形，16 条链加起来是
+     * 上百万顶点/帧，比 150 扇门还贵十倍。
+     *
+     * <p>封顶之后**节距和链节尺寸按同一比例放大**（见 drawChain 里的 scale），
+     * 所以链条在任何长度下仍然是连续的一串环，不会因为节数变少而断开。
+     */
+    private static final int MAX_LINKS = 40;
+
+    /** 近处的链：路径 10 段 × 截面 4 边。 */
+    private static final int LINK_PATH_NEAR = 10;
+    private static final int LINK_SIDES_NEAR = 4;
+    /** 远处的链：6 × 3。链节在这个尺度下只有几个像素，降档看不出来。 */
+    private static final int LINK_PATH_FAR = 6;
+    private static final int LINK_SIDES_FAR = 3;
+    /** 超过这个距离（格）的链走低一档的分辨率。 */
+    private static final double LINK_LOD_DISTANCE = 14.0D;
+    /** 数组要按最高档开。 */
+    private static final int LINK_PATH_MAX = LINK_PATH_NEAR;
+
+    // ---- emitLink 的复用缓冲（避免每节每帧分配）----
+    private static final double[] PX = new double[LINK_PATH_MAX];
+    private static final double[] PY = new double[LINK_PATH_MAX];
+    private static final double[] PZ = new double[LINK_PATH_MAX];
+    private static final double[] TX = new double[LINK_PATH_MAX];
+    private static final double[] TY = new double[LINK_PATH_MAX];
+    private static final double[] TZ = new double[LINK_PATH_MAX];
+    private static final double[] NA = new double[3];
+    private static final double[] NB = new double[3];
+    private static final double[] BA = new double[3];
+    private static final double[] BB = new double[3];
     private static final float HEAD_RADIUS = 0.16F;
     private static final int EXTEND_TICKS = 5;
     /** 收到包后延迟多久才开始射链（毫秒）：先让 16 扇门开出来。 */
@@ -195,92 +234,68 @@ public final class ChainClient {
         float fade = net.minecraft.util.Mth.clamp((chain.endMs() - now) / 320.0F, 0.0F, 1.0F);
         if (fade <= 0.0F) return;
 
+        // 每节大约 3.2 个管径长：链条越长链节越多，观感才一致
+        float links = net.minecraft.util.Mth.clamp(
+                (float) (chain.from().distanceTo(chain.to()) / (RADIUS * 3.2)), 4.0F, 40.0F) / 64.0F;
+
         Vec3 a = chain.from();
         Vec3 b = chain.from().add(chain.to().subtract(chain.from()).scale(progress));
         Vec3 axis = b.subtract(a);
         double length = axis.length();
         if (length < 1.0E-4D) return;
 
-        // 重力下垂：链子不是直线，中段会往下坠一点，长度越长垂得越多（有上限）
-        double sag = Math.min(1.1D, length * 0.055D);
-        Vec3 down = new Vec3(0.0D, -1.0D, 0.0D);
-
-        // 沿程采样，连带下垂
+        // 链子是**绷直**的：从门里笔直射出去。
+        //
+        // 原来这里有一个重力下垂：
+        //     sag = min(1.1, length * 0.055)
+        //     pts[i] = a + axis*t + down * sag * 4t(1-t)
+        // 那个 4t(1-t) 是抛物线，中段垂得最多 —— 看起来像一挂垂下来的链子，
+        // 而不是被宝具射出去、钉住目标的锁链。参考图里每一根都是拉直的。
         Vec3[] pts = new Vec3[SEGMENTS + 1];
-        double[] ts = new double[SEGMENTS + 1];
         for (int i = 0; i <= SEGMENTS; i++) {
             double t = i / (double) SEGMENTS;
-            ts[i] = t;
-            pts[i] = a.add(axis.scale(t)).add(down.scale(sag * 4.0D * t * (1.0D - t)));
+            pts[i] = a.add(axis.scale(t));
         }
 
-        // 链身：0 → 0.92，用 8 边
-        int bodySegments = (int) Math.round(SEGMENTS * 0.92D);
-        for (int s = 0; s < bodySegments; s++) {
-            Vec3 p0 = pts[s];
-            Vec3 p1 = pts[s + 1];
-            Vec3 seg = p1.subtract(p0);
-            if (seg.lengthSqr() < 1.0E-8D) continue;
-            Vec3 dir = seg.normalize();
+        // 链身：一节一节的立体链环（交替 90° 旋转，环环相扣）
+        double curveLength = 0.0D;
+        for (int i = 0; i < SEGMENTS; i++) {
+            curveLength += pts[i].distanceTo(pts[i + 1]);
+        }
+        Vec3 chainDir = b.subtract(a).normalize();
+        Vec3 axisHelper = Math.abs(chainDir.y) > 0.9D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 ringU = chainDir.cross(axisHelper).normalize();
+        Vec3 ringV = chainDir.cross(ringU).normalize();
 
-            Vec3 helper = Math.abs(dir.y) > 0.9D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
-            Vec3 u = dir.cross(helper).normalize();
-            Vec3 v = dir.cross(u).normalize();
+        int linkCount = Math.max(2, (int) Math.round(curveLength / LINK_SPACING));
+        // 节数封顶：链条太长就把节距拉开，同时把链节等比放大。
+        // 两者按同一比例变，所以"链节长度 / 节距"始终不变 —— 看上去还是同一串环，
+        // 只是末影龙身上那一串的每个环更大、更少。
+        double spacing = Math.max(LINK_SPACING, curveLength / MAX_LINKS);
+        double scale = spacing / LINK_SPACING;
+        linkCount = Math.min(linkCount, MAX_LINKS);
 
-            float t0 = (float) ts[s];
-            float t1 = (float) ts[s + 1];
-            double r0 = RADIUS;
-            double r1 = RADIUS;
+        // 分辨率按这条链到镜头的距离降档
+        Vec3 chainMid = a.add(axis.scale(0.5D));
+        boolean near = chainMid.distanceToSqr(eye) < LINK_LOD_DISTANCE * LINK_LOD_DISTANCE;
+        int pathCount = near ? LINK_PATH_NEAR : LINK_PATH_FAR;
+        int sides = near ? LINK_SIDES_NEAR : LINK_SIDES_FAR;
 
-            for (int side = 0; side < SIDES; side++) {
-                double ang0 = 2.0D * Math.PI * side / SIDES;
-                double ang1 = 2.0D * Math.PI * (side + 1) / SIDES;
-
-                Vec3 na = u.scale(Math.cos(ang0)).add(v.scale(Math.sin(ang0)));
-                Vec3 nb = u.scale(Math.cos(ang1)).add(v.scale(Math.sin(ang1)));
-
-                Vec3 c0 = p0.add(na.scale(r0)).subtract(eye);
-                Vec3 c1 = p0.add(nb.scale(r0)).subtract(eye);
-                Vec3 c2 = p1.add(nb.scale(r1)).subtract(eye);
-                Vec3 c3 = p1.add(na.scale(r1)).subtract(eye);
-
-                float u0 = side / (float) SIDES;
-                float u1 = (side + 1) / (float) SIDES;
-
-                vertex(buffer, c0, u0, t0, fade);
-                vertex(buffer, c1, u1, t0, fade);
-                vertex(buffer, c2, u1, t1, fade);
-                vertex(buffer, c3, u0, t1, fade);
-            }
+        for (int i = 0; i < linkCount; i++) {
+            // 链环铺满全程的 98%：末端不再留 10% 给尖刺，而是直接收进地面那扇门里。
+            // 留 2% 是为了让最后一环别戳出门面。
+            double f = (i + 0.5D) / linkCount * 0.98D;
+            // 在折线上取中心点
+            int seg = Math.min(SEGMENTS - 1, (int) (f * SEGMENTS));
+            double local = f * SEGMENTS - seg;
+            Vec3 centre = pts[seg].add(pts[seg + 1].subtract(pts[seg]).scale(local));
+            Vec3 tangent = pts[seg + 1].subtract(pts[seg]).normalize();
+            Vec3 perp = (i % 2 == 0) ? ringU : ringV;
+            emitLink(buffer, centre, tangent, perp, fade, eye, scale, pathCount, sides);
         }
 
-        // 楔形箭头：四棱锥（4 个面），顶点在最前端，底面比链身粗
-        Vec3 tip = pts[SEGMENTS];
-        Vec3 baseCentre = pts[bodySegments];
-        Vec3 headAxis = tip.subtract(baseCentre);
-        if (headAxis.lengthSqr() > 1.0E-8D) {
-            Vec3 headDir = headAxis.normalize();
-            Vec3 helper = Math.abs(headDir.y) > 0.9D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
-            Vec3 hu = headDir.cross(helper).normalize();
-            Vec3 hv = headDir.cross(hu).normalize();
-
-            Vec3 apex = tip.subtract(eye);
-            for (int side = 0; side < 4; side++) {
-                double ang0 = Math.PI * 0.5D * side + Math.PI * 0.25D;
-                double ang1 = ang0 + Math.PI * 0.5D;
-                Vec3 n0 = hu.scale(Math.cos(ang0)).add(hv.scale(Math.sin(ang0)));
-                Vec3 n1 = hu.scale(Math.cos(ang1)).add(hv.scale(Math.sin(ang1)));
-
-                Vec3 p0 = baseCentre.add(n0.scale(HEAD_RADIUS)).subtract(eye);
-                Vec3 p1 = baseCentre.add(n1.scale(HEAD_RADIUS)).subtract(eye);
-
-                // uv.y 取 0.97 → 着色器按“实心楔形”渲染这一段
-                vertex(buffer, p0, 0.0F, 0.97F, fade);
-                vertex(buffer, p1, 1.0F, 0.97F, fade);
-                vertex(buffer, apex, 1.0F, 0.99F, fade);
-                vertex(buffer, apex, 0.0F, 0.99F, fade);
-            }
-        }
+        // 末端**不再画尖刺**。参考图里的链子是从上门穿过目标、扎进地面的那扇门，
+        // 收尾是"插进门里"，收成一个尖头是我自己加的，已经去掉。
     }
 
     /** 链身等粗，靠近头部（arrowhead）逐渐变粗，最后一小段收成尖。 */
@@ -294,7 +309,150 @@ public final class ChainClient {
         return HEAD_RADIUS * (1.0D - k);
     }
 
-    private static void vertex(BufferBuilder buffer, Vec3 p, float u, float v, float alpha) {
-        buffer.vertex(p.x, p.y, p.z).uv(u, v).color(1.0F, 1.0F, 1.0F, alpha).endVertex();
+
+    /**
+     * 一节链环：沿圆角椭圆路径扫一圈小圆管，放在 centre 处、两轴为 dir / perp。
+     *
+     * <p>原来这里每节都 {@code new Vec3[LINK_PATH]} ×2 加 32 个 Vec3 ——
+     * 100 节 × 16 条链 = 每帧五万多个对象。现在路径/切线放在复用的 double 数组里，
+     * 内层循环只用裸 double，一帧下来零分配。
+     *
+     * @param scale  链节放大倍数（长链的节距被拉开时，链节同步放大，环才不会断开）
+     */
+    private static void emitLink(BufferBuilder buffer, Vec3 centre, Vec3 dir, Vec3 perp,
+                                 float fade, Vec3 eye, double scale, int pathCount, int sides) {
+        double longR = LINK_LONG * scale;
+        double shortR = LINK_SHORT * scale;
+        // 管径**不**跟节距等比放大：节距拉开是为了减少节数，
+        // 但粗细是观感问题 —— 等比放大后普通生物的链子直径会从 0.042 拉到 0.105，
+        // 看起来像一根管子。这里只温和增长：普通生物约 0.058，末影龙约 0.11。
+        double tube = LINK_TUBE * (0.50D + 0.35D * scale);
+
+        for (int i = 0; i < pathCount; i++) {
+            double ang = Math.PI * 2.0D * i / pathCount;
+            double c = Math.cos(ang);
+            double s = Math.sin(ang);
+            // 超椭圆指数 3 → 圆角方环
+            double x = Math.copySign(Math.pow(Math.abs(c), 2.0D / 3.0D), c) * longR;
+            double y = Math.copySign(Math.pow(Math.abs(s), 2.0D / 3.0D), s) * shortR;
+            PX[i] = centre.x + dir.x * x + perp.x * y;
+            PY[i] = centre.y + dir.y * x + perp.y * y;
+            PZ[i] = centre.z + dir.z * x + perp.z * y;
+        }
+
+        for (int i = 0; i < pathCount; i++) {
+            int prev = (i + pathCount - 1) % pathCount;
+            int next = (i + 1) % pathCount;
+            double dx = PX[next] - PX[prev];
+            double dy = PY[next] - PY[prev];
+            double dz = PZ[next] - PZ[prev];
+            double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (len < 1.0E-9D) {
+                TX[i] = dir.x;
+                TY[i] = dir.y;
+                TZ[i] = dir.z;
+            } else {
+                TX[i] = dx / len;
+                TY[i] = dy / len;
+                TZ[i] = dz / len;
+            }
+        }
+
+        for (int i = 0; i < pathCount; i++) {
+            int j = (i + 1) % pathCount;
+            frame(TX[i], TY[i], TZ[i], NA, BA);
+            frame(TX[j], TY[j], TZ[j], NB, BB);
+
+            float v0 = i / (float) pathCount;
+            float v1 = (i + 1) / (float) pathCount;
+
+            for (int side = 0; side < sides; side++) {
+                double a0 = Math.PI * 2.0D * side / sides;
+                double a1 = Math.PI * 2.0D * (side + 1) / sides;
+                double ca0 = Math.cos(a0);
+                double sa0 = Math.sin(a0);
+                double ca1 = Math.cos(a1);
+                double sa1 = Math.sin(a1);
+
+                // p0 上的截面两点、p1 上的截面两点
+                double x0 = PX[i] + (NA[0] * ca0 + BA[0] * sa0) * tube - eye.x;
+                double y0 = PY[i] + (NA[1] * ca0 + BA[1] * sa0) * tube - eye.y;
+                double z0 = PZ[i] + (NA[2] * ca0 + BA[2] * sa0) * tube - eye.z;
+
+                double x1 = PX[i] + (NA[0] * ca1 + BA[0] * sa1) * tube - eye.x;
+                double y1 = PY[i] + (NA[1] * ca1 + BA[1] * sa1) * tube - eye.y;
+                double z1 = PZ[i] + (NA[2] * ca1 + BA[2] * sa1) * tube - eye.z;
+
+                double x2 = PX[j] + (NB[0] * ca1 + BB[0] * sa1) * tube - eye.x;
+                double y2 = PY[j] + (NB[1] * ca1 + BB[1] * sa1) * tube - eye.y;
+                double z2 = PZ[j] + (NB[2] * ca1 + BB[2] * sa1) * tube - eye.z;
+
+                double x3 = PX[j] + (NB[0] * ca0 + BB[0] * sa0) * tube - eye.x;
+                double y3 = PY[j] + (NB[1] * ca0 + BB[1] * sa0) * tube - eye.y;
+                double z3 = PZ[j] + (NB[2] * ca0 + BB[2] * sa0) * tube - eye.z;
+
+                float u0 = (float) (ca0 * 0.5D + 0.5D);
+                float u1 = (float) (ca1 * 0.5D + 0.5D);
+
+                vertex(buffer, x0, y0, z0, u0, v0, fade);
+                vertex(buffer, x1, y1, z1, u1, v0, fade);
+                vertex(buffer, x2, y2, z2, u1, v1, fade);
+                vertex(buffer, x3, y3, z3, u0, v1, fade);
+            }
+        }
+    }
+
+    /** 沿着切线构造截面的一对正交轴，写进给定的三元数组（不分配）。 */
+    private static void frame(double tx, double ty, double tz, double[] outN, double[] outB) {
+        // 选一个和切线不平行的参考轴
+        double hx = 0.0D;
+        double hy = 1.0D;
+        double hz = 0.0D;
+        if (Math.abs(ty) > 0.9D) {
+            hx = 1.0D;
+            hy = 0.0D;
+        }
+        // n = t × h
+        double nx = ty * hz - tz * hy;
+        double ny = tz * hx - tx * hz;
+        double nz = tx * hy - ty * hx;
+        double nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (nl < 1.0E-9D) {
+            nx = 1.0D;
+            ny = 0.0D;
+            nz = 0.0D;
+            nl = 1.0D;
+        }
+        nx /= nl;
+        ny /= nl;
+        nz /= nl;
+        // b = t × n
+        outB[0] = ty * nz - tz * ny;
+        outB[1] = tz * nx - tx * nz;
+        outB[2] = tx * ny - ty * nx;
+        double bl = Math.sqrt(outB[0] * outB[0] + outB[1] * outB[1] + outB[2] * outB[2]);
+        if (bl > 1.0E-9D) {
+            outB[0] /= bl;
+            outB[1] /= bl;
+            outB[2] /= bl;
+        }
+        outN[0] = nx;
+        outN[1] = ny;
+        outN[2] = nz;
+    }
+
+    private static void vertex(BufferBuilder buffer, Vec3 p, float u, float v, float alpha, float links) {
+        // r 通道带「链节密度」：着色器用它决定链节大小，否则只能写死，
+        // 链条一长链节就被拉成细丝。
+        buffer.vertex(p.x, p.y, p.z).uv(u, v).color(links, 1.0F, 1.0F, alpha).endVertex();
+    }
+
+    /** 裸坐标版本：省掉内层循环里 `p.subtract(eye)` 产生的 Vec3。 */
+    private static void vertex(BufferBuilder buffer, double x, double y, double z,
+                               float u, float v, float alpha) {
+        buffer.vertex((float) x, (float) y, (float) z)
+                .uv(u, v)
+                .color(1.0F, 1.0F, 1.0F, alpha)
+                .endVertex();
     }
 }

@@ -1,5 +1,6 @@
 package dev.gilgamesh.client.gate;
 
+import dev.gilgamesh.client.render.EffectClock;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
@@ -10,14 +11,16 @@ import net.minecraft.world.phys.Vec3;
  * 曲延迟由 {@link #age01(long)} 与 {@link #alpha(long)} 计算，渲染时再烘焙进顶点。
  */
 public final class Gate {
-    public final Vec3 center;
+    /** 门心。取物动画的门要跟着手走，所以可写（每帧 moveTo，而不是每帧新建）。 */
+    public Vec3 center;
     public final float radius;
     /** 0~1，决定涟漪相位、光丝角偏移等，每扇门不同。 */
     public final float seed;
     /** 0~1，颜色/亮度变体。 */
     public final float variant;
     public final long bornMs;
-    public final long lifeMs;
+    /** 寿命（可改）：常驻门离场时用 {@link #expireIn(long)} 立刻缩短，而不是干等。 */
+    public long lifeMs;
     /** 常驻门（饰品背后的 150 扇），不做存活时间衰减。 */
     public final boolean persistent;
     /**
@@ -26,7 +29,7 @@ public final class Gate {
      * <p>null 表示跟着相机（billboard）；非 null 时门面法线指向这个点 ——
      * 轻点围杀的那 32 扇门用球心（生物）作为目标，所以门是冲着猎物开的。
      */
-    public final Vec3 facing;
+    public Vec3 facing;
     /**
      * 「依次出现」的起始时间（毫秒）。0 表示不做错开，整批同时出现。
      *
@@ -34,22 +37,33 @@ public final class Gate {
      * 玩家背后那 150 扇门要求一扇接一扇，用它做 1.4 秒的错开。
      */
     public final long appearMs;
+    /**
+     * 前景门：跳过「离镜头太近就淡出」那条规则。
+     *
+     * <p>取物动画的门就开在手边（0.8 格），正常规则会把它整扇淡成透明。
+     */
+    public final boolean foreground;
 
     public Gate(Vec3 center, float radius, float seed, float variant, long bornMs, long lifeMs) {
-        this(center, radius, seed, variant, bornMs, lifeMs, false, null, 0L);
+        this(center, radius, seed, variant, bornMs, lifeMs, false, null, 0L, false);
     }
 
     public Gate(Vec3 center, float radius, float seed, float variant, long bornMs, long lifeMs, boolean persistent) {
-        this(center, radius, seed, variant, bornMs, lifeMs, persistent, null, 0L);
+        this(center, radius, seed, variant, bornMs, lifeMs, persistent, null, 0L, false);
     }
 
     public Gate(Vec3 center, float radius, float seed, float variant, long bornMs, long lifeMs,
                 boolean persistent, Vec3 facing) {
-        this(center, radius, seed, variant, bornMs, lifeMs, persistent, facing, 0L);
+        this(center, radius, seed, variant, bornMs, lifeMs, persistent, facing, 0L, false);
     }
 
     public Gate(Vec3 center, float radius, float seed, float variant, long bornMs, long lifeMs,
                 boolean persistent, Vec3 facing, long appearMs) {
+        this(center, radius, seed, variant, bornMs, lifeMs, persistent, facing, appearMs, false);
+    }
+
+    public Gate(Vec3 center, float radius, float seed, float variant, long bornMs, long lifeMs,
+                boolean persistent, Vec3 facing, long appearMs, boolean foreground) {
         this.center = center;
         this.radius = radius;
         this.seed = seed;
@@ -59,6 +73,22 @@ public final class Gate {
         this.persistent = persistent;
         this.facing = facing;
         this.appearMs = appearMs;
+        this.foreground = foreground;
+    }
+
+    /** 把门挪到新位置并重新朝向（取物动画每帧调用，让门跟着手走）。 */
+    public void moveTo(Vec3 newCenter, Vec3 lookAt) {
+        this.center = newCenter;
+        this.facing = lookAt;
+    }
+
+    /**
+     * 立刻开始收束：把剩余寿命改成 {@code ms} 毫秒。
+     *
+     * <p>撤销一扇常驻门时用这个，否则它要按原本的寿命（几百秒）一直挂着。
+     */
+    public void expireIn(long ms) {
+        this.lifeMs = (EffectClock.millis() - this.bornMs) + Math.max(1L, ms);
     }
 
     /**

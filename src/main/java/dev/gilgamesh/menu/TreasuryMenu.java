@@ -2,6 +2,9 @@ package dev.gilgamesh.menu;
 
 import dev.gilgamesh.item.GoldenTreasuryItem;
 import dev.gilgamesh.item.TreasuryApi;
+import dev.gilgamesh.network.ModNetwork;
+import dev.gilgamesh.network.TreasuryTakeOutPacket;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -9,11 +12,27 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.network.PacketDistributor;
 
-/** 宝库界面：6 行共 54 格，只接受武器。 */
+/** 宝库界面：竖排武器架，6 列 × 9 行 = 54 格，只接受武器。 */
 public class TreasuryMenu extends AbstractContainerMenu {
-    private static final int TREASURY_ROWS = 6;
-    private static final int TREASURY_SLOTS = TREASURY_ROWS * 9;
+    /** 竖排：6 列 × 9 行（面板贴屏幕左缘，所以是高的、窄的）。 */
+    public static final int TREASURY_COLS = 6;
+    public static final int TREASURY_ROWS = 9;
+    public static final int TREASURY_SLOTS = TREASURY_COLS * TREASURY_ROWS;
+    /** 武器架原点 / 步长（像素）。 */
+    public static final int RACK_X = 8;
+    public static final int RACK_Y = 18;
+    public static final int RACK_STEP = 18;
+    /** 主背包（27 格）挪到屏幕外：只保留 Shift 点击的目标用途。 */
+    public static final int INV_X = -10000;
+    public static final int INV_Y = -10000;
+    /**
+     * 快捷栏（9 格）：挂在面板正下方，**必须可见** —— 否则从架子里拖出来的武器无处安放。
+     * x 为负值是故意的：让 162 宽的快捷栏在 124 宽的面板下居中。
+     */
+    public static final int HB_X = -19;
+    public static final int HB_Y = 196;
 
     private final ItemStack treasury;
     private final Container container;
@@ -29,25 +48,42 @@ public class TreasuryMenu extends AbstractContainerMenu {
         this.container = treasury.isEmpty() ? new SimpleContainer(TREASURY_SLOTS) : new TreasuryContainer(treasury);
 
         for (int row = 0; row < TREASURY_ROWS; row++) {
-            for (int col = 0; col < 9; col++) {
-                addSlot(new WeaponSlot(container, row * 9 + col, 8 + col * 18, 20 + row * 18));
+            for (int col = 0; col < TREASURY_COLS; col++) {
+                addSlot(new WeaponSlot(container, row * TREASURY_COLS + col,
+                        RACK_X + col * RACK_STEP, RACK_Y + row * RACK_STEP));
             }
         }
 
-        // 背包三行从 y=146 开始：宝库格子在 126 结束，中间留 20 像素给分隔线和标题
+        // 背包三行 + 快捷栏：放在武器架右侧
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                addSlot(new Slot(inventory, col + row * 9 + 9, 8 + col * 18, 146 + row * 18));
+                addSlot(new Slot(inventory, col + row * 9 + 9,
+                        INV_X + col * RACK_STEP, INV_Y + row * RACK_STEP));
             }
         }
 
         for (int col = 0; col < 9; col++) {
-            addSlot(new Slot(inventory, col, 8 + col * 18, 204));
+            addSlot(new Slot(inventory, col, HB_X + col * RACK_STEP, HB_Y));
         }
     }
 
     public static int treasurySlots() {
         return TREASURY_SLOTS;
+    }
+
+    /**
+     * 界面关闭。
+     *
+     * <p><b>不再发包</b>：取物表现已经改成**状态驱动**（见 {@code TakeOutAnimation}）——
+     * 打开界面就有门、拖着武器就从门里升出来，不再依赖"关界面时补一段动画"。
+     */
+    @Override
+    public void removed(Player player) {
+        super.removed(player);
+        if (!(player instanceof ServerPlayer serverPlayer)) return;
+        if (!(container instanceof TreasuryContainer treasuryContainer)) return;
+        org.slf4j.LoggerFactory.getLogger("gilgamesh").info(
+                "treasury closed: {} item(s) were taken", treasuryContainer.takenCount());
     }
 
     @Override
