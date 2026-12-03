@@ -1,5 +1,7 @@
 # Gilgamesh
 
+**下载**：[GitHub Releases](https://github.com/lxsp203/gilgamesh/releases/latest) ｜ **源码**：[GitHub](https://github.com/lxsp203/gilgamesh) · [Gitee](https://gitee.com/lxxxxxxxp/gilgamesh)
+
 ## ⚠️⚠️ 安装前必读！！！
 
 | 需要 | 版本 |
