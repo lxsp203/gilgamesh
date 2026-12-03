@@ -5,7 +5,7 @@ plugins {
 
 version = '0.1.0-forge-1.20.1'
 group = 'dev.gilgamesh'
-base { archivesName = 'gilgamesh-vfx' }
+base { archivesName = 'gilgamesh' }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
@@ -51,6 +51,6 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 jar {
-    manifest { attributes 'Specification-Title': 'gilgamesh-vfx' }
+    manifest { attributes 'Specification-Title': 'gilgamesh' }
     finalizedBy 'reobfJar'
 }

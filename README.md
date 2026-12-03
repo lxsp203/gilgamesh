@@ -1,4 +1,4 @@
-# Gilgamesh VFX
+# Gilgamesh
 
 Forge 1.20.1 / Java 17。当前阶段：**王之财宝之门的 GLSL 渲染管线**。
 
@@ -10,7 +10,7 @@ Forge 1.20.1 / Java 17。当前阶段：**王之财宝之门的 GLSL 渲染管�
 需要 **JDK 17**。首次构建会下载 Forge、Minecraft 与 Curios 依赖，之后可离线。
 
 ```bash
-./gradlew build        # 产物：build/libs/gilgamesh-vfx-0.1.0-forge-1.20.1.jar
+./gradlew build        # 产物：build/libs/gilgamesh-0.1.0-forge-1.20.1.jar
 ./gradlew runClient    # 开发环境直接启动客户端
 ```
 

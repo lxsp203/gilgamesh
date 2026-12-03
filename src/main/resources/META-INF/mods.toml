@@ -1,12 +1,12 @@
 modLoader="javafml"
 loaderVersion="[47,)"
-license="GPL-3.0-only"
+license="MIT"
 
 [[mods]]
 modId="gilgamesh"
 version="0.1.0"
-displayName="Gilgamesh VFX"
-authors="Gilgamesh VFX"
+displayName="Gilgamesh"
+authors="lxxxp"
 description='''Fate 吉尔伽美什的 Minecraft 还原。当前阶段：王之财宝之门的 GLSL 渲染管线。'''
 
 [[dependencies.gilgamesh]]
