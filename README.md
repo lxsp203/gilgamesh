@@ -1,5 +1,17 @@
 # Gilgamesh
 
+## ⚠️⚠️ 安装前必读！！！
+
+| 需要 | 版本 |
+|---|---|
+| **Minecraft** | **1.20.1** |
+| **Forge** | **47.4.20 或更高** |
+| **Curios API** | **5.14.1 或更高 —— 必须装！不装游戏直接报错** |
+
+> **不装 Curios 会弹「缺少前置模组」，游戏进不去。**
+> `mods.toml` 里 Curios 是 `mandatory=true`，不是可选项。
+> 下载地址：https://www.curseforge.com/minecraft/mc-mods/curios
+
 Forge 1.20.1 / Java 17。当前阶段：**王之财宝之门的 GLSL 渲染管线**。
 
 > **许可**：代码 MIT（见 `LICENSE`）；项目名与角色名出自《Fate》，版权归 Type-Moon，
